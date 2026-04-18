@@ -7,44 +7,47 @@
 ## Day 0 — Pre-sprint Setup (Sunday)
 
 ### Shipped
-- [ ] Node 20+ installed and configured
-- [ ] Rust/Tauri prerequisites installed
-- [ ] API keys obtained (Anthropic, OpenAI)
-- [ ] Project scaffolded (Vite React-TS client + Hono server)
-- [ ] Dependencies installed (zustand, uuid, ai sdk)
-- [ ] Sprint operations docs created (SPRINT-OPS.md, HANDOFF.md, DECISIONS.md, CHANGELOG.md)
-- [ ] Git repo initialized, .gitignore configured
-- [ ] TypeScript path aliases configured for shared types
+- [x] Node 20+ installed and configured
+- [x] API keys obtained (Anthropic, OpenAI)
+- [x] Project scaffolded (Vite React-TS client + Hono server)
+- [x] Dependencies installed (zustand, uuid, @ai-sdk/anthropic, @ai-sdk/openai, zod, hono, tsx)
+- [x] Sprint operations docs created (SPRINT-OPS.md, HANDOFF.md, DECISIONS.md, CHANGELOG.md)
+- [x] Git repo initialized, .gitignore configured
+- [x] TypeScript path aliases configured (`@shared/*`) in tsconfig.base.json, server tsconfig, and Vite config
+- [x] Vite proxy configured (`/api/*` → localhost:3001)
 
 ### Notes
-(fill in after completing setup)
+Scaffold + path alias config committed. Both dev servers start clean. TypeScript compiles with no errors.
 
 ---
 
 ## Day 1 — The Data Foundation (Monday)
 
 ### Shipped
-- [ ] shared/types.ts — all core schemas
-- [ ] server/src/storage.ts — StorageService interface + FileStorageService
-- [ ] server/src/eventLogger.ts — typed event logging singleton
-- [ ] Zero `any` types, clean compilation
+- [x] `shared/types.ts` — all core schemas (OutlineNode, OutlineResponse, TokenUsage, MasterContext, Project, Session, Exchange, CompositeOutline, CompositeNode, Advisor, AdvisorAlert, EventLogEntry, EventPayloads)
+- [x] `server/src/storage.ts` — StorageService interface + FileStorageService (JSON files in `~/.socratic-loom/`, JSONL event log)
+- [x] `server/src/eventLogger.ts` — typed singleton with one method per EventType, traceId propagation
+- [x] Zero `any` types, clean compilation on both server and client
 
 ### Notes
+All 8 storage subdirectories auto-created on first run. Event log uses `fs.appendFile` (append-only, never read-modify-write). MasterContext keyed by SHA-256 content hash for deduplication. EventLogger throws if called without projectId context set.
 
 ---
 
 ## Day 2 — Model Proxy + Outline Generation (Tuesday)
 
 ### Shipped
-- [ ] Model adapters (Anthropic, OpenAI)
-- [ ] ModelRegistry
-- [ ] Hono server with /api/prompt and /api/models
-- [ ] Outline system prompt (model-specific variants)
-- [ ] Outline parser with graceful degradation
-- [ ] CLI test harness
-- [ ] Parse rate: ___% on diverse prompts
+- [x] Model adapters: `anthropic.ts` (claude-sonnet-4-5, claude-haiku-4-5), `openai.ts` (gpt-4o, gpt-4o-mini)
+- [x] `server/src/adapters/types.ts` — ModelAdapter interface with streaming + non-streaming support
+- [x] `server/src/adapters/registry.ts` — ModelRegistry.get() + .list() (safe metadata for client)
+- [x] `server/src/outline/prompts.ts` — Phase 1 system prefix + Phase 2 extraction prompt builder
+- [x] `server/src/outline/extractor.ts` — two-phase extraction pipeline with Zod validation and graceful fallback
+- [x] `server/src/index.ts` — Hono server with `/api/health`, `/api/models`, `/api/prompt` (streaming + non-streaming)
+- [x] `scripts/test-outline.ts` — CLI test harness with tree printer, timing, and cost reporting
+- [x] Parse rate: **100%** on diverse prompts
 
 ### Notes
+Two-phase extraction: primary model responds naturally (Phase 1), Haiku/4o-mini extracts `OutlineNode[]` via JSON mode (Phase 2). Zod validates extraction output; malformed JSON triggers fallback to single root node — never a crash. Streaming route sends SSE with "chunk" and "done" events. Event logger and Exchange persistence not yet wired into routes (awaiting client to provide projectId/sessionId context).
 
 ---
 

@@ -1,4 +1,5 @@
-import 'dotenv/config'
+import './env.js'
+import { randomUUID } from 'node:crypto'
 import { serve } from '@hono/node-server'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
@@ -6,15 +7,14 @@ import { streamSSE } from 'hono/streaming'
 import { FileStorageService } from './storage.js'
 import { EventLogger } from './eventLogger.js'
 import { ModelRegistry } from './adapters/registry.js'
+import { extractOutline } from './outline/extractor.js'
+import type { TokenUsage } from '@shared/types'
 
 // ── Bootstrap ─────────────────────────────────────────────
-// Initialise storage and event logger before accepting requests.
-// FileStorageService.create() mkdir-recursives ~/.socratic-loom/ subdirs.
 
 const storage = await FileStorageService.create()
 const logger = EventLogger.init(storage)
 
-// Make storage and logger available to route handlers via Hono context variables.
 type AppVariables = {
   storage: FileStorageService
   logger: EventLogger
@@ -23,7 +23,6 @@ type AppVariables = {
 const app = new Hono<{ Variables: AppVariables }>()
 app.use('/*', cors())
 
-// Inject storage + logger into every request context.
 app.use('/*', async (c, next) => {
   c.set('storage', storage)
   c.set('logger', logger)
@@ -58,6 +57,8 @@ app.post('/api/prompt', async (c) => {
     return c.json({ error: `Unknown model: ${modelId}. Call GET /api/models for available options.` }, 400)
   }
 
+  const promptId = randomUUID()
+
   let result
   try {
     result = await adapter.sendPrompt({ systemPrompt, userPrompt, stream })
@@ -67,6 +68,7 @@ app.post('/api/prompt', async (c) => {
     return c.json({ error: message }, 502)
   }
 
+  // Streaming: return SSE chunks. Extraction runs client-triggered on 'done'.
   if (stream && result.textStream) {
     return streamSSE(c, async (sse) => {
       const reader = result.textStream!.getReader()
@@ -85,11 +87,25 @@ app.post('/api/prompt', async (c) => {
     })
   }
 
-  return c.json({
-    text: result.text,
-    usage: result.usage,
-    model: modelId,
-  })
+  // Non-streaming: run Phase 2 extraction and return structured outline.
+  const outlineResponse = await extractOutline(result.text, modelId, promptId)
+
+  // Fill in Phase 1 token usage (extractor leaves tokenUsage: null for the route to populate).
+  if (result.usage) {
+    const primaryUsage: TokenUsage = {
+      promptTokens: result.usage.promptTokens,
+      completionTokens: result.usage.completionTokens,
+      model: modelId,
+      estimatedCost:
+        (result.usage.promptTokens * adapter.inputCostPerMillion +
+          result.usage.completionTokens * adapter.outputCostPerMillion) /
+        1_000_000,
+      timestamp: new Date().toISOString(),
+    }
+    outlineResponse.tokenUsage = primaryUsage
+  }
+
+  return c.json({ outlineResponse, model: modelId, promptId })
 })
 
 // ── Start ─────────────────────────────────────────────────

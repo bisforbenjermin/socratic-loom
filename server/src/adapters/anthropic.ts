@@ -29,7 +29,7 @@ function makeAnthropicAdapter(opts: {
       if (stream) {
         const result = streamText({
           model,
-          system: systemPrompt,
+          ...(systemPrompt ? { system: systemPrompt } : {}),
           prompt: userPrompt,
           maxOutputTokens: maxTokens,
         });
@@ -43,7 +43,7 @@ function makeAnthropicAdapter(opts: {
 
       const result = await generateText({
         model,
-        system: systemPrompt,
+        ...(systemPrompt ? { system: systemPrompt } : {}),
         prompt: userPrompt,
         maxOutputTokens: maxTokens,
       });
