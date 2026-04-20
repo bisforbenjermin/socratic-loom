@@ -1,7 +1,7 @@
 # HANDOFF.md — Socratic Loom Sprint Context
-**Last updated:** Day 4 complete — MasterContext, context injection, tabbed right panel
+**Last updated:** Day 5 complete — Streaming, Rewind, Session Timeline, Throttle Gate
 **Updated by:** Claude Code
-**Sprint day:** 4 of 7 — COMPLETE
+**Sprint day:** 5 of 7 — COMPLETE
 
 ---
 
@@ -44,9 +44,15 @@ The Socratic Loom is a cross-model AI working session manager. Core workflow: us
 - [x] "Merge →" on every ExchangeCard — stages rawResponse for AI merge into context
 - [x] Context indicator on PromptInput ("Context v{n} attached" / "+ Add context")
 - [x] Context button in sidebar footer
-- [ ] Streaming responses (UI side)
-- [ ] Conversation rewind UI
-- [ ] Outline throttle
+- [x] SSE streaming with live text preview (StreamingCard component)
+- [x] Stop button (AbortController) — partial text → /api/extract → outline marked 'partial'
+- [x] Conversation rewind UI — "↩ Rewind" on hover, confirmation banner, rewindToExchange store action
+- [x] Session timeline (SessionTimeline.tsx) — thin dot strip, click scrolls to exchange card
+- [x] Outline throttle toggle (default ON) — PHASE1_THROTTLE_PREFIX, ⚡ badge on PromptInput
+- [x] Per-node Expand button on throttled nodes
+- [x] Expand All button on ExchangeCard
+- [x] /api/expand endpoint + expandNode/expandAllNodes store actions
+- [x] Token cost display: "Outline: X tokens · N sections expanded"
 - [ ] Sidebar queries
 - [ ] Advisor sentinels
 - [ ] Integration tested
@@ -85,10 +91,12 @@ client/
     utils/
       hash.ts               — sha256() via Web Crypto API
     components/
-      PromptInput.tsx       — textarea, model dropdown, ⌘↩, context badge/link
-      OutlineView.tsx       — ExchangeCard (with Merge → button), NodeRow, SelectionBar
+      PromptInput.tsx       — textarea, model dropdown, ⌘↩, context badge/link, ⚡ throttle toggle
+      OutlineView.tsx       — ExchangeCard (Merge→, Expand All, rewind), NodeRow (Expand btn for throttled), SelectionBar
       CompositeBuilder.tsx  — @dnd-kit sortable nodes, annotations, Generate → routeComposite
       MasterContext.tsx     — editable textarea, debounce save, SHA-256 versioning, pending merge + AI synthesis
+      StreamingCard.tsx     — progress bar, live text preview (last 400 chars), blinking cursor, Stop button
+      SessionTimeline.tsx   — thin 20px strip left of feed, one dot per exchange, click → scrollIntoView
 
 scripts/
   test-outline.ts           — CLI test harness: send prompt, print tree, report extraction rate
@@ -133,12 +141,11 @@ DECISION-010: Omit system param when empty in Anthropic adapter — REASON: Anth
 
 ## What to build next
 
-**Immediate next task:** Day 5 — Rewind UI, Streaming, Throttle gate
+**Immediate next task:** Day 6 — Sidebar Queries + Advisor Sentinels
 
-**Day 5 goals:**
-1. Conversation rewind — "Rewind to here" button on each ExchangeCard, confirmation dialog, fade animation on discarded cards, session timeline dots in sidebar
-2. SSE streaming — update /api/prompt client call to consume SSE chunks, render outline the instant Phase 2 extraction completes (not after full prose streams), Stop button that keeps parsed nodes with status 'partial'
-3. Outline throttle gate — toggle near prompt input; ON = outline-only first call (titles + 1-sentence summaries), then selective per-node "Expand" fetches; token cost counter shows savings vs full response
+**Day 6 goals:**
+1. Sidebar query system — "Query" icon on each outline node → right panel chat anchored to that node's content. Isolated context (no session history). Cheap model default. "Copy to clipboard" and "Add to master context" on responses.
+2. Advisor sentinel framework — Advisor type in store, management UI, parallel evaluation (Promise.all) after each outline. Alert dots on nodes (blue/amber/red). "Investigate" opens pre-populated sidebar query. Pre-built advisors: "Strategic Alignment" + "Assumption Detector".
 
 ---
 
@@ -175,7 +182,7 @@ Key architectural rules:
 - Two-phase outline extraction: target model responds naturally, cheap model (Haiku/4o-mini) extracts OutlineNode[] via JSON mode
 - server/src/env.ts must be the first import in index.ts (loads .env from project root)
 
-Days 1-4 complete: types, storage, event logger, model adapters, outline extractor, Hono routes, Zustand store, three-panel layout, PromptInput, OutlineView, CompositeBuilder (dnd-kit), MasterContext (SHA-256 versioning, AI merge, context injection) — full cross-model loop working end-to-end including persistent project context.
+Days 1-5 complete: types, storage, event logger, model adapters, outline extractor, Hono routes, Zustand store, three-panel layout, PromptInput, OutlineView, CompositeBuilder (dnd-kit), MasterContext (SHA-256 versioning, AI merge, context injection), SSE streaming with Stop button, conversation rewind with SessionTimeline, outline throttle gate with per-node and bulk expansion — full cross-model loop working end-to-end.
 
 Current task: [DESCRIBE WHAT YOU'RE BUILDING TODAY]
 ```

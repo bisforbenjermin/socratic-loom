@@ -119,13 +119,19 @@ Core loop working end-to-end: prompt Claude → prompt GPT (switch model) → se
 ## Day 5 — Rewind, Streaming, Throttle (Friday)
 
 ### Shipped
-- [ ] Conversation rewind with timeline
-- [ ] SSE streaming responses
-- [ ] Outline appears before prose finishes
-- [ ] Stop button
-- [ ] Outline throttle gate
-- [ ] Selective node expansion
-- [ ] Token cost visibility
+- [x] SSE streaming: fetch + ReadableStream (POST-compatible); chunks rendered in real time via streamingExchange state
+- [x] StreamingCard component: CSS progress bar, live text preview (last 400 chars), blinking cursor
+- [x] Stop button: AbortController aborts SSE; accumulated text posted to /api/extract; outline rendered as status 'partial'
+- [x] /api/extract endpoint for partial text → OutlineResponse
+- [x] Conversation rewind: "↩ Rewind" on ExchangeCard hover; confirmation banner; rewindToExchange clears subsequent exchanges
+- [x] SessionTimeline: 20px vertical strip, one dot per exchange, click scrolls to card
+- [x] Outline throttle toggle (⚡ badge in PromptInput, default ON): passes throttle: true to backend
+- [x] PHASE1_THROTTLE_PREFIX: model returns headings + one-sentence summaries only
+- [x] Per-node Expand button (on hover for throttled nodes — fullText < 200 chars, no children)
+- [x] Expand All button on ExchangeCard header
+- [x] /api/expand endpoint: nodeTitle + nodeSummary + originalPrompt → full prose
+- [x] expandNode / expandAllNodes store actions; nodeExpansions map (nodeId → text) persisted in Zustand
+- [x] Token cost footer: "Outline: X tokens · N sections expanded" when throttle ON
 
 ### Notes
 
