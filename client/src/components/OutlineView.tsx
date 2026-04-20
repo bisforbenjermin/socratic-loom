@@ -240,6 +240,7 @@ export function SelectionBar() {
   const selectedNodes = useAppStore((s) => s.selectedNodes)
   const exchanges = useAppStore((s) => s.exchanges)
   const clearSelection = useAppStore((s) => s.clearSelection)
+  const createComposite = useAppStore((s) => s.createComposite)
 
   if (selectedNodes.length === 0) return null
 
@@ -258,7 +259,7 @@ export function SelectionBar() {
         {n} node{n !== 1 ? 's' : ''} from {m} model{m !== 1 ? 's' : ''}
       </span>
       <div style={selectionActionsStyle}>
-        <button style={combineButtonStyle}>Combine</button>
+        <button style={combineButtonStyle} onClick={() => createComposite(selectedNodes)}>Combine</button>
         <button style={clearButtonStyle} onClick={clearSelection}>Clear</button>
       </div>
     </div>

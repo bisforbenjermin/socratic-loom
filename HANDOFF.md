@@ -1,7 +1,7 @@
 # HANDOFF.md — Socratic Loom Sprint Context
-**Last updated:** Day 3 end — OutlineView complete, scroll fixed, Day 3 fully done
+**Last updated:** Day 4 morning — CompositeBuilder + cross-model synthesis complete
 **Updated by:** Claude Code
-**Sprint day:** 3 of 7 — COMPLETE
+**Sprint day:** 4 of 7
 
 ---
 
@@ -34,7 +34,10 @@ The Socratic Loom is a cross-model AI working session manager. Core workflow: us
 - [x] OutlineView component (`client/src/components/OutlineView.tsx`) — hover checkboxes, model color pills, hierarchical numbering, full prose expand/collapse, React.memo on NodeRow
 - [x] Cross-outline node selection + floating "Combine | Clear" bar (SelectionBar component)
 - [x] Scroll fix — center panel is single scroll container, bottom bar is position:sticky
-- [ ] Composite builder
+- [x] CompositeBuilder (`client/src/components/CompositeBuilder.tsx`) — drag-and-drop reorder (@dnd-kit), per-node annotations, model selector, Generate button, synthesis prompt construction
+- [x] Composite store actions — createComposite (snapshots), reorderCompositeNode, annotateCompositeNode, removeCompositeNode, routeComposite (sends to backend, result lands in feed)
+- [x] SelectionBar "Combine" wired to createComposite — opens right panel with snapshotted nodes
+- [x] End-to-end cross-model synthesis working (Claude → GPT → clip → combine → route)
 - [ ] Master context panel
 - [ ] Streaming responses (UI side)
 - [ ] Conversation rewind UI
@@ -72,11 +75,12 @@ client/
   src/
     main.tsx                — React root mount
     index.css               — dark theme reset (bg #1a1a2e)
-    store.ts                — useAppStore: projects, activeProjectId/SessionId, exchanges, selectedNodes, selectedModel
-    App.tsx                 — three-panel shell + ExchangeCard + NodeRow (inline, to be extracted Day 3 afternoon)
+    store.ts                — useAppStore: projects, exchanges, selectedNodes, composites, activeCompositeId, rightPanelOpen; all composite actions + routeComposite
+    App.tsx                 — three-panel shell; right panel renders <CompositeBuilder /> when rightPanelOpen
     components/
       PromptInput.tsx       — expandable textarea, model dropdown, ⌘↩ submit, loadModels on mount
-      OutlineView.tsx       — ExchangeCard, NodeRow (React.memo), SelectionBar; hierarchical numbering, hover checkboxes, model color pills, expand/collapse with full prose, cross-outline selection
+      OutlineView.tsx       — ExchangeCard, NodeRow (React.memo), SelectionBar; hierarchical numbering, hover checkboxes, model color pills, expand/collapse, cross-outline selection; Combine wired to createComposite
+      CompositeBuilder.tsx  — right panel; @dnd-kit sortable nodes, per-node annotation, model selector, synthesis prompt builder, Generate → routeComposite
 
 scripts/
   test-outline.ts           — CLI test harness: send prompt, print tree, report extraction rate
@@ -113,22 +117,24 @@ DECISION-010: Omit system param when empty in Anthropic adapter — REASON: Anth
 - Event logger context (`setContext(projectId, sessionId)`) is implemented but not yet wired into routes — needs to be called per-request before routes can log events
 - Exchange persistence: exchanges are in-memory client state only — no backend storage call yet. Fine for Day 3; add when CompositeBuilder needs to reference them
 - No backend routes for Projects, Sessions, Composites, or Advisors yet
-- Combine button in SelectionBar is a stub — wires up in Day 4 when CompositeBuilder is built
-- Exchange persistence is client-side Zustand only — backend storage not yet wired (fine until Day 4)
-- Event logger `setContext()` not yet called per-request in routes (no events logged yet)
+- Master context panel not yet built — MasterContext type exists in shared/types.ts but no UI or injection yet
+- Exchange + Composite persistence is client-side Zustand only — no backend storage call yet
+- Event logger `setContext()` not wired into routes — events not being logged yet (deferred to Day 7 integration pass)
+- Composite synthesis uses `/api/prompt` directly — no dedicated `/api/composite` route yet
 
 ---
 
 ## What to build next
 
-**Immediate next task:** Day 4 — CompositeBuilder + MasterContext panel
+**Immediate next task:** Day 4 afternoon — MasterContext panel + context injection
 
-**Day 4 goals:**
-1. `CompositeBuilder` in right panel — drag-and-drop node reorder (@dnd-kit), per-node annotations, model selector + "Generate" button → synthesis prompt → new OutlineResponse. Nodes are SNAPSHOTS (snapshotTitle, snapshotFullText), not references.
-2. Wire SelectionBar "Combine" button → open right panel with selected nodes loaded into CompositeBuilder
-3. `MasterContext` panel — editable textarea, auto-save with SHA-256 content-hash versioning, "Merge into context" action, context injection indicator on PromptInput
-4. Inject masterContextHash into every Exchange (already in schema, just needs wiring)
-5. Value checkpoint: time a real task end-to-end vs manual browser tabs
+**Day 4 afternoon goals:**
+1. `MasterContext` component in sidebar or modal — editable textarea, auto-save on blur/change
+2. SHA-256 content-hash versioning on every save (already in MasterContext type) — use `crypto.subtle.digest` in browser
+3. "Merge into context" button on ExchangeCard — appends raw response to master context
+4. Inject active masterContextHash into every Exchange sent from PromptInput
+5. Show context indicator (version badge) on PromptInput when context is active
+6. Value checkpoint: time a real task end-to-end vs manual browser tabs
 
 ---
 
@@ -165,7 +171,7 @@ Key architectural rules:
 - Two-phase outline extraction: target model responds naturally, cheap model (Haiku/4o-mini) extracts OutlineNode[] via JSON mode
 - server/src/env.ts must be the first import in index.ts (loads .env from project root)
 
-Days 1-3 complete: types, storage, event logger, model adapters, outline extractor, Hono routes, Zustand store, three-panel layout, PromptInput, OutlineView with hover checkboxes + model color pills + cross-outline selection + SelectionBar — API connected and working end-to-end.
+Days 1-4 morning complete: types, storage, event logger, model adapters, outline extractor, Hono routes, Zustand store, three-panel layout, PromptInput, OutlineView (hover checkboxes, model pills, cross-outline selection), CompositeBuilder (dnd-kit reorder, annotations, synthesis routing) — full cross-model loop working end-to-end.
 
 Current task: [DESCRIBE WHAT YOU'RE BUILDING TODAY]
 ```

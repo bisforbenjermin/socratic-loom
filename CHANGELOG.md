@@ -83,13 +83,23 @@ Outline rendering working. Two bugs caught and fixed during Day 3 morning: (1) d
 
 ## Day 4 — Clipping, Composites, Synthesis (Thursday)
 
-### Shipped
-- [ ] CompositeBuilder with drag-and-drop
-- [ ] Per-node annotations
-- [ ] Composite → model routing
-- [ ] MasterContext panel with versioning
-- [ ] Context injection into all prompts
-- [ ] End-to-end cross-model workflow
+### Shipped (morning)
+- [x] `@dnd-kit/core` + `@dnd-kit/sortable` + `@dnd-kit/utilities` installed in client
+- [x] `client/src/components/CompositeBuilder.tsx` — full right panel: sortable node list, drag handles, per-node annotation textarea, model selector, instructions textarea, Generate button
+- [x] Composite store actions in `store.ts`:
+  - `createComposite(selectedNodes)` — snapshots title/fullText/sourceModel at clip time, opens right panel
+  - `reorderCompositeNode(id, from, to)` — dnd-kit drag-end handler, reindexes positions
+  - `annotateCompositeNode(id, nodeId, text)` — live annotation updates
+  - `removeCompositeNode(id, nodeId)` — removes and reindexes
+  - `routeComposite(id, model, instructions)` — builds synthesis prompt, calls /api/prompt, result appears as new Exchange in feed
+- [x] SelectionBar "Combine" wired to `createComposite` → snapshots nodes, opens CompositeBuilder
+- [x] `App.tsx` right panel renders `<CompositeBuilder />` when `rightPanelOpen`
+- [x] Both client + server TypeScript compile clean (`npx tsc --noEmit`)
+
+### Shipped (afternoon)
+- [ ] MasterContext panel with SHA-256 versioning
+- [ ] Context injection into prompts + masterContextHash on Exchange
+- [ ] Context indicator on PromptInput
 
 ### Value Checkpoint
 - Time for a real task (Socratic Loom): ___ min
@@ -97,6 +107,7 @@ Outline rendering working. Two bugs caught and fixed during Day 3 morning: (1) d
 - Faster? YES / NO
 
 ### Notes
+Core loop working end-to-end: prompt Claude → prompt GPT (switch model) → select nodes from both → Combine → reorder/annotate → Generate → synthesis appears as new outline card in feed. Synthesis prompt wraps nodes with source model attribution and user annotations. Nodes are true snapshots — survive any future rewind.
 
 ---
 

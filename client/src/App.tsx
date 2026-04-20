@@ -3,11 +3,12 @@ import type { Project } from '@shared/types'
 import { useAppStore } from './store'
 import { PromptInput } from './components/PromptInput'
 import { ExchangeCard, SelectionBar } from './components/OutlineView'
+import { CompositeBuilder } from './components/CompositeBuilder'
 
 // ── App shell ──────────────────────────────────────────────
 
 export default function App() {
-  const { projects, activeProjectId, exchanges, error, dismissError, createProject, setActiveProject } =
+  const { projects, activeProjectId, exchanges, error, dismissError, createProject, setActiveProject, rightPanelOpen } =
     useAppStore()
   const feedRef = useRef<HTMLDivElement>(null)
 
@@ -49,8 +50,7 @@ export default function App() {
         </div>
       </div>
 
-      {/* Right panel — placeholder for CompositeBuilder (Day 4) */}
-      <div style={rightPanelStyle} />
+      {rightPanelOpen && <CompositeBuilder />}
     </div>
   )
 }
@@ -207,11 +207,6 @@ const bottomBarStyle: React.CSSProperties = {
   bottom: 0,
   background: '#1a1a2e',
   zIndex: 10,
-}
-
-const rightPanelStyle: React.CSSProperties = {
-  width: 0,
-  flexShrink: 0,
 }
 
 const errorBannerStyle: React.CSSProperties = {
