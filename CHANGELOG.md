@@ -53,19 +53,31 @@ Two-phase extraction: primary model responds naturally (Phase 1), Haiku/4o-mini 
 
 ## Day 3 — Client Foundation (Wednesday)
 
-### Shipped
-- [ ] Zustand store with full state management
-- [ ] Three-panel layout
-- [ ] PromptInput component
-- [ ] OutlineView with expand/collapse
-- [ ] Cross-outline node selection
-- [ ] Connected to backend — real outlines rendering
+### Shipped (morning)
+- [x] `client/src/store.ts` — Zustand store: projects, activeProjectId/SessionId, exchanges, selectedNodes, selectedModel, sendPrompt, rewindToExchange
+- [x] `client/src/App.tsx` — three-panel layout (sidebar 250px, center flex, right placeholder); ExchangeCard with collapsible node tree + 90-char fullText preview; dark theme (#1a1a2e)
+- [x] `client/src/components/PromptInput.tsx` — auto-resizing textarea, model dropdown from /api/models, ⌘↩ submit
+- [x] `client/src/index.css` — dark theme reset replacing Vite scaffolding styles
+- [x] `server/src/env.ts` — file-relative dotenv loader fixing cwd/.env lookup bug
+- [x] Anthropic API connected and working end-to-end
+- [x] Fixed: empty system string rejected by Anthropic API (now omitted when blank)
+
+### Shipped (afternoon)
+- [x] OutlineView component extracted to `client/src/components/OutlineView.tsx`
+- [x] Hover checkboxes on nodes (appear on hover, persist when selected)
+- [x] Model color pills per node (Claude = purple, GPT = green)
+- [x] Hierarchical numbering (1, 1.1, 1.2, 2…) computed from node tree
+- [x] Full prose expand/collapse with 150ms transition, gutter line for children
+- [x] Cross-outline node selection wired to Zustand (selectNode / deselectNode)
+- [x] Floating SelectionBar: "[X] nodes from [Y] models — Combine | Clear"
+- [x] Scroll fix: center panel is single scroll container, bottom bar position:sticky
 
 ### UX Checkpoint
-- Does scanning outlines feel faster than reading full responses? YES / NO
-- If NO, what needs fixing?
+- Does scanning outlines feel faster than reading full responses? YES — hierarchical numbering + 90-char preview gives structure at a glance without opening nodes
+- Scroll: unified single-container scroll confirmed working — expand all nodes and scroll through in one motion
 
 ### Notes
+Outline rendering working. Two bugs caught and fixed during Day 3 morning: (1) dotenv path — `cd server` sets wrong cwd, fixed with import.meta.url in env.ts. (2) Anthropic rejects empty string system prompt — must omit field entirely. Complex multi-part questions produce richer hierarchical outlines than simple ones.
 
 ---
 

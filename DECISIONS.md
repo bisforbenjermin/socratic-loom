@@ -44,4 +44,71 @@ Record every non-obvious technical or design choice here. Future-you and future-
 **Alternatives considered:** (a) Raw fetch calls (more control, more code), (b) LangChain (too heavy, too opinionated for our architecture)
 **Consequences:** Coupled to Vercel SDK's abstraction. If we need low-level control (custom headers, specific API features), may need to bypass it.
 
+### DECISION-004: Two-phase outline extraction
+**Day:** 2
+**Context:** Original plan injected a rigid format into every model's system prompt and parsed with regex. Parse rate caps at ~85%.
+**Decision:** Let models respond naturally (Phase 1), then use a cheap model (Haiku/4o-mini) with JSON mode to extract OutlineNode[] (Phase 2).
+**Reasoning:** Decouples thinking quality from format compliance. Extraction reliability ~99%. Costs ~$0.001 extra per call.
+**Alternatives considered:** Regex parsing of delimited format (fragile, model-dependent), asking primary model for JSON directly (degrades response quality).
+**Consequences:** Two API calls per prompt. Always run Phase 2 even in throttle mode to normalise into OutlineNode schema.
+
+### DECISION-005: Content-addressable MasterContext versioning
+**Day:** 1
+**Context:** Simple incrementing version numbers collide when rewind + edit creates forks.
+**Decision:** SHA-256 hash of content is the real version ID. displayVersion is a UI counter only.
+**Reasoning:** Fork-safe, deduplicating, diff-detectable. Hash changed = content changed.
+**Alternatives considered:** Incrementing integers (collision risk on fork), UUIDs per version (no deduplication).
+**Consequences:** Identical content across projects shares one storage entry. No merge logic needed.
+
+### DECISION-006: Composite nodes store snapshots, not references
+**Day:** 1
+**Context:** If composites store only references to source outline nodes, rewind or source deletion breaks them.
+**Decision:** Copy snapshotTitle and snapshotFullText at clip time. Keep source IDs for provenance only.
+**Reasoning:** Composites become self-contained and survive rewinds and source deletion.
+**Alternatives considered:** Live references (simpler, but composites break on rewind), immutable event sourcing (too complex for sprint).
+**Consequences:** Storage duplication is acceptable at prototype scale. No sync needed between composite and source.
+
+### DECISION-007: traceId on all events
+**Day:** 1
+**Context:** Need to trace a full prompt→response→selection→composite chain for debugging.
+**Decision:** Generate one UUID when user hits send, propagate through every event in that chain.
+**Reasoning:** 5 minutes on Day 1, saves hours on Day 7 integration debugging.
+**Alternatives considered:** No tracing (debugging impossible), per-event IDs only (no chain correlation).
+**Consequences:** Every Exchange and EventLogEntry carries a traceId. EventLogger accepts traceId as a parameter.
+
+### DECISION-008: Zod validation on extraction output
+**Day:** 2
+**Context:** The cheap extraction model can produce malformed JSON or structurally invalid node arrays.
+**Decision:** Validate extraction output against a Zod schema. On failure, return a single root node containing the full raw response.
+**Reasoning:** Graceful degradation — user always gets something, never a crash. The fallback is detectable via status: 'error'.
+**Alternatives considered:** Crash on invalid JSON (bad UX), try/catch with empty response (loses content).
+**Consequences:** Single-node fallback must be handled in the UI (no children to expand).
+
+### DECISION-009: env.ts loads .env via import.meta.url
+**Day:** 3
+**Context:** `cd server && npm run dev` sets cwd to server/, so dotenv's default process.cwd()/.env lookup finds nothing. Project .env lives at the repo root.
+**Decision:** Dedicated server/src/env.ts uses import.meta.url to resolve ../../.env relative to the source file. Must be the first import in index.ts.
+**Reasoning:** File-relative path is always correct regardless of which directory the server is started from.
+**Alternatives considered:** Copy .env into server/ (fragile, gitignore risk), Node --env-file flag (requires tsx to pass it through, unclear in tsx 4.x).
+**Consequences:** env.ts must remain the first import in index.ts. Any new entry points must also import it first.
+
+### DECISION-010: Omit system param when empty in Anthropic adapter
+**Day:** 3
+**Context:** Anthropic API rejects requests where the system parameter is an empty string, returning "text content blocks must be non-empty".
+**Decision:** Use `...(systemPrompt ? { system: systemPrompt } : {})` spread in generateText/streamText calls.
+**Reasoning:** Omitting the field entirely is the only way to avoid the error. Passing "" is invalid.
+**Alternatives considered:** Default system prompt (unwanted side effects on model behaviour), validation at route level (doesn't fix the adapter contract).
+**Consequences:** All Anthropic adapter call sites must use this pattern. OpenAI does not have this restriction.
+
+### DECISION-011: Throttle mode — system prompt quality and two-tier architecture
+**Day:** 5 (flagged Day 3)
+**Context:** The Sprint Bible describes throttle as outline-only → expand on demand. Two design questions arose during Day 3 testing.
+**Decision:**
+1. **Throttle system prompt must demand insight-dense titles**, not generic labels. Target: titles specific enough that a reader understands the argument from structure alone (e.g. "Incumbents can clone core features in 2 weeks, compressing differentiation window" not "Market Risks").
+2. **Add a middle tier**: outline + one-sentence summary per node. Costs ~30% of full prose, gives enough signal to decide which nodes deserve full expansion.
+3. **Always run Phase 2 extraction in throttle mode** to normalise primary model output into OutlineNode schema regardless of format compliance.
+**Reasoning:** Title quality is the entire value proposition of the outline view. The middle tier dramatically improves scannability at modest cost. Phase 2 extraction ensures consistent structure.
+**Alternatives considered:** Single-tier throttle as specced (loses the middle ground), skipping Phase 2 in throttle mode (inconsistent schema, fragile).
+**Consequences:** Three prompt variants needed for Day 5: full, outline-only, outline+summary. Throttle UI needs a three-state toggle, not a binary.
+
 <!-- Add new decisions below this line -->

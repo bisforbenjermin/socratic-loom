@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
 import { SCHEMA_VERSION } from '@shared/types'
 import type { Exchange, OutlineResponse, Project, TokenUsage } from '@shared/types'
 
@@ -52,7 +53,9 @@ interface AppState {
   dismissError: () => void
 }
 
-export const useAppStore = create<AppState>((set, get) => ({
+export const useAppStore = create<AppState>()(
+  persist(
+    (set, get) => ({
   projects: [],
   activeProjectId: null,
   activeSessionId: null,
@@ -215,4 +218,18 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   dismissError: () => set({ error: null }),
-}))
+    }),
+    {
+      name: 'socratic-loom-store',
+      version: 1,
+      partialize: (state) => ({
+        projects: state.projects,
+        activeProjectId: state.activeProjectId,
+        activeSessionId: state.activeSessionId,
+        selectedModel: state.selectedModel,
+        exchanges: state.exchanges,
+        selectedNodes: state.selectedNodes,
+      }),
+    },
+  ),
+)

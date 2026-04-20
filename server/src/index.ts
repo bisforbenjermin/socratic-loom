@@ -8,6 +8,7 @@ import { FileStorageService } from './storage.js'
 import { EventLogger } from './eventLogger.js'
 import { ModelRegistry } from './adapters/registry.js'
 import { extractOutline } from './outline/extractor.js'
+import { PHASE1_SYSTEM_PREFIX } from './outline/prompts.js'
 import type { TokenUsage } from '@shared/types'
 
 // ── Bootstrap ─────────────────────────────────────────────
@@ -59,9 +60,12 @@ app.post('/api/prompt', async (c) => {
 
   const promptId = randomUUID()
 
+  // Prepend Phase 1 structuring instruction to whatever system prompt the client passed.
+  const effectiveSystemPrompt = PHASE1_SYSTEM_PREFIX + systemPrompt
+
   let result
   try {
-    result = await adapter.sendPrompt({ systemPrompt, userPrompt, stream })
+    result = await adapter.sendPrompt({ systemPrompt: effectiveSystemPrompt, userPrompt, stream })
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Provider error'
     console.error(`[/api/prompt] ${modelId} error:`, message)

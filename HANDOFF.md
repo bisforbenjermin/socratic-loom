@@ -1,7 +1,7 @@
 # HANDOFF.md — Socratic Loom Sprint Context
-**Last updated:** Day 2 — Model proxy + outline extraction complete
-**Updated by:** Benjermin
-**Sprint day:** 2 of 7
+**Last updated:** Day 3 end — OutlineView complete, scroll fixed, Day 3 fully done
+**Updated by:** Claude Code
+**Sprint day:** 3 of 7 — COMPLETE
 
 ---
 
@@ -24,16 +24,20 @@ The Socratic Loom is a cross-model AI working session manager. Core workflow: us
 - [x] ModelRegistry with safe metadata export for client
 - [x] Outline extraction prompts (`server/src/outline/prompts.ts`)
 - [x] Two-phase outline extractor with Zod validation (`server/src/outline/extractor.ts`)
-- [x] Backend routes (`/api/health`, `/api/models`, `/api/prompt` with streaming)
+- [x] Backend routes (`/api/health`, `/api/models`, `/api/prompt`) — returns full OutlineResponse
 - [x] CLI test harness (`scripts/test-outline.ts`) — 100% extraction rate
-- [ ] React app with layout (App.tsx is still Vite scaffolding)
-- [ ] Zustand store (installed, not yet implemented)
-- [ ] Outline renderer
-- [ ] Cross-outline selection
+- [x] Zustand store (`client/src/store.ts`) — projects, sessions, exchanges, model selection, node selection, rewind
+- [x] Three-panel layout (`client/src/App.tsx`) — sidebar 250px, center flex, right panel placeholder
+- [x] PromptInput component (`client/src/components/PromptInput.tsx`) — auto-resize, model dropdown, ⌘↩
+- [x] Outline rendering — exchange cards with collapsible node tree, 90-char fullText preview, token cost footer
+- [x] Anthropic API key connected and working
+- [x] OutlineView component (`client/src/components/OutlineView.tsx`) — hover checkboxes, model color pills, hierarchical numbering, full prose expand/collapse, React.memo on NodeRow
+- [x] Cross-outline node selection + floating "Combine | Clear" bar (SelectionBar component)
+- [x] Scroll fix — center panel is single scroll container, bottom bar is position:sticky
 - [ ] Composite builder
 - [ ] Master context panel
 - [ ] Streaming responses (UI side)
-- [ ] Conversation rewind
+- [ ] Conversation rewind UI
 - [ ] Outline throttle
 - [ ] Sidebar queries
 - [ ] Advisor sentinels
@@ -48,12 +52,13 @@ server/
   package.json              — hono, @ai-sdk/anthropic, @ai-sdk/openai, zod, uuid, tsx
   tsconfig.json             — extends ../tsconfig.base.json
   src/
-    index.ts                — Hono server entry; routes /api/health, /api/models, /api/prompt
+    index.ts                — Hono server; /api/health, /api/models, /api/prompt (calls extractOutline, returns OutlineResponse)
+    env.ts                  — loads .env from project root via import.meta.url (must be first import in index.ts)
     storage.ts              — StorageService interface + FileStorageService (~/.socratic-loom/)
     eventLogger.ts          — typed singleton; one log method per EventType
     adapters/
       types.ts              — ModelAdapter interface, SendPromptOptions, SendPromptResult
-      anthropic.ts          — claude-sonnet-4-5 + claude-haiku-4-5 adapters
+      anthropic.ts          — claude-sonnet-4-5 + claude-haiku-4-5; omits system param when empty
       openai.ts             — gpt-4o + gpt-4o-mini adapters
       registry.ts           — ModelRegistry.get(id) + .list()
     outline/
@@ -66,7 +71,12 @@ client/
   vite.config.ts            — @shared alias + /api proxy to :3001
   src/
     main.tsx                — React root mount
-    App.tsx                 — STUB: still Vite scaffolding, awaiting Day 3
+    index.css               — dark theme reset (bg #1a1a2e)
+    store.ts                — useAppStore: projects, activeProjectId/SessionId, exchanges, selectedNodes, selectedModel
+    App.tsx                 — three-panel shell + ExchangeCard + NodeRow (inline, to be extracted Day 3 afternoon)
+    components/
+      PromptInput.tsx       — expandable textarea, model dropdown, ⌘↩ submit, loadModels on mount
+      OutlineView.tsx       — ExchangeCard, NodeRow (React.memo), SelectionBar; hierarchical numbering, hover checkboxes, model color pills, expand/collapse with full prose, cross-outline selection
 
 scripts/
   test-outline.ts           — CLI test harness: send prompt, print tree, report extraction rate
@@ -92,30 +102,33 @@ DECISION-007: traceId on all events — REASON: correlate the full prompt→resp
 
 DECISION-008: Zod validation on extraction output — REASON: malformed model JSON is caught and triggers graceful fallback to single root node, never a crash — DAY: 2
 
+DECISION-009: env.ts loads .env via import.meta.url — REASON: `cd server && npm run dev` sets cwd to server/, so dotenv's default process.cwd()/.env lookup misses the project root .env. File-relative path is always correct regardless of cwd — DAY: 3
+
+DECISION-010: Omit system param when empty in Anthropic adapter — REASON: Anthropic API rejects empty string text content blocks; must omit the field entirely rather than pass "" — DAY: 3
+
 ---
 
 ## Known issues & unfinished work
 
-- `App.tsx` is still the Vite scaffolding counter demo — Day 3 starts here
-- Event logger context (`setContext(projectId, sessionId)`) is implemented but not yet wired into routes — needs to be called per-request in `index.ts` before routes can log events
-- `/api/prompt` route does not yet: persist Exchange to storage, call extractOutline(), or log events — it currently returns raw model text only. Full integration happens when store/UI exist to provide projectId/sessionId
-- No backend routes for Projects, Sessions, Exchanges, Composites, or Advisors yet — these will be added as client features require them
+- Event logger context (`setContext(projectId, sessionId)`) is implemented but not yet wired into routes — needs to be called per-request before routes can log events
+- Exchange persistence: exchanges are in-memory client state only — no backend storage call yet. Fine for Day 3; add when CompositeBuilder needs to reference them
+- No backend routes for Projects, Sessions, Composites, or Advisors yet
+- Combine button in SelectionBar is a stub — wires up in Day 4 when CompositeBuilder is built
+- Exchange persistence is client-side Zustand only — backend storage not yet wired (fine until Day 4)
+- Event logger `setContext()` not yet called per-request in routes (no events logged yet)
 
 ---
 
 ## What to build next
 
-**Immediate next task:** Day 3 morning — Zustand store + three-panel layout + PromptInput
+**Immediate next task:** Day 4 — CompositeBuilder + MasterContext panel
 
-**Day 3 goal:**
-1. Implement `useAppStore` in `client/src/store.ts` with: projects, current session, exchanges[], loading state, error state, selected model
-2. Replace `App.tsx` with three-panel CSS grid (sidebar 250px | center flex | right 300px hidden)
-3. Build `PromptInput` component: expandable textarea, model dropdown (from `/api/models`), Cmd+Enter submit
-4. Build `OutlineView` component: tree render with expand/collapse, hover checkboxes, model color pills
-5. Wire `PromptInput` → `POST /api/prompt` → render `OutlineResponse` in `OutlineView`
-6. Cross-outline selection state in Zustand + floating "Combine | Clear" bar
-
-**UX checkpoint after Day 3:** Use the tool on a real task for 30 minutes. Does scanning outlines beat reading full responses? If not, fix before Day 4.
+**Day 4 goals:**
+1. `CompositeBuilder` in right panel — drag-and-drop node reorder (@dnd-kit), per-node annotations, model selector + "Generate" button → synthesis prompt → new OutlineResponse. Nodes are SNAPSHOTS (snapshotTitle, snapshotFullText), not references.
+2. Wire SelectionBar "Combine" button → open right panel with selected nodes loaded into CompositeBuilder
+3. `MasterContext` panel — editable textarea, auto-save with SHA-256 content-hash versioning, "Merge into context" action, context injection indicator on PromptInput
+4. Inject masterContextHash into every Exchange (already in schema, just needs wiring)
+5. Value checkpoint: time a real task end-to-end vs manual browser tabs
 
 ---
 
@@ -129,6 +142,7 @@ DECISION-008: Zod validation on extraction output — REASON: malformed model JS
 6. Composite nodes store snapshots at clip time, not references
 7. Master context uses SHA-256 content hash for versioning, not incrementing integers
 8. Two-phase outline extraction: target model responds naturally, Haiku/4o-mini extracts OutlineNode[] via JSON mode
+9. `server/src/env.ts` must be the first import in index.ts — it loads .env from project root
 
 ---
 
@@ -149,8 +163,9 @@ Key architectural rules:
 - Shared types in shared/types.ts imported via @shared/types alias
 - Composite nodes store snapshots at clip time, not references
 - Two-phase outline extraction: target model responds naturally, cheap model (Haiku/4o-mini) extracts OutlineNode[] via JSON mode
+- server/src/env.ts must be the first import in index.ts (loads .env from project root)
 
-Days 1-2 complete: types, storage, event logger, model adapters, outline extractor, Hono routes, CLI test harness — 100% extraction rate verified.
+Days 1-3 complete: types, storage, event logger, model adapters, outline extractor, Hono routes, Zustand store, three-panel layout, PromptInput, OutlineView with hover checkboxes + model color pills + cross-outline selection + SelectionBar — API connected and working end-to-end.
 
 Current task: [DESCRIBE WHAT YOU'RE BUILDING TODAY]
 ```

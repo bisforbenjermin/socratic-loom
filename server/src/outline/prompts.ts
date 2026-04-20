@@ -23,14 +23,14 @@ export function buildExtractionPrompt(rawResponse: string): string {
   return `Analyse the text below and extract its hierarchical structure as a JSON object with a "nodes" array.
 
 Each node in the array must have exactly these fields:
-- "title": A short heading or label for this section (5–15 words). Use the actual heading if present, otherwise write a brief label.
-- "fullText": The COMPLETE prose, lists, and code under this section — do not truncate or paraphrase.
+- "title": A short heading or label for this section (5–15 words). Use the actual heading text if present, otherwise write a brief descriptive label.
+- "fullText": The COMPLETE prose, lists, and code that appears BENEATH this section's heading — do NOT include the heading itself. Do not truncate or paraphrase.
 - "parentIndex": The 0-based index of this node's parent in the array, or null if this is a top-level node.
 - "position": The 0-based order among siblings that share the same parent.
 - "depth": Nesting level — 0 for top-level nodes, 1 for their children, etc.
 
 Rules:
-1. Every word of the original text must appear in exactly one node's fullText. Nothing may be dropped.
+1. Every word of the original text (excluding headings already captured in title fields) must appear in exactly one node's fullText. Nothing may be dropped.
 2. If the text has no clear sections or headings, return a SINGLE node with parentIndex: null, depth: 0, position: 0.
 3. Short responses (< 3 sentences) should be a single node.
 4. Code blocks belong in the fullText of their nearest parent section node.

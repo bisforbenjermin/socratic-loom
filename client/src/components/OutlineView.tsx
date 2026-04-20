@@ -1,0 +1,484 @@
+import { memo, useState } from 'react'
+import type { Exchange, OutlineNode } from '@shared/types'
+import { useAppStore } from '../store'
+
+// ── Hierarchical numbering ─────────────────────────────────
+
+function buildNumbering(nodes: OutlineNode[]): Map<string, string> {
+  const map = new Map<string, string>()
+  const childrenByParent = new Map<string | null, OutlineNode[]>()
+
+  for (const node of nodes) {
+    const siblings = childrenByParent.get(node.parentId) ?? []
+    siblings.push(node)
+    childrenByParent.set(node.parentId, siblings)
+  }
+
+  for (const siblings of childrenByParent.values()) {
+    siblings.sort((a, b) => a.position - b.position)
+  }
+
+  function assign(parentId: string | null, prefix: string) {
+    const children = childrenByParent.get(parentId) ?? []
+    children.forEach((child, i) => {
+      const num = prefix ? `${prefix}.${i + 1}` : `${i + 1}`
+      map.set(child.id, num)
+      assign(child.id, num)
+    })
+  }
+
+  assign(null, '')
+  return map
+}
+
+// ── Model colors ───────────────────────────────────────────
+
+function getModelColor(model: string): string {
+  const m = model.toLowerCase()
+  if (m.includes('claude') || m.includes('anthropic')) return '#7c3aed'
+  if (m.includes('gpt') || m.includes('openai')) return '#16a34a'
+  return '#4a5568'
+}
+
+function getModelBg(model: string): string {
+  const m = model.toLowerCase()
+  if (m.includes('claude') || m.includes('anthropic')) return 'rgba(124,58,237,0.15)'
+  if (m.includes('gpt') || m.includes('openai')) return 'rgba(22,163,74,0.15)'
+  return 'rgba(74,85,104,0.15)'
+}
+
+function shortModelName(model: string): string {
+  const part = model.split('/').pop() ?? model
+  // e.g. "claude-sonnet-4-5" → "claude", "gpt-4o" → "gpt-4o"
+  const segments = part.split('-')
+  return segments.length > 2 ? segments.slice(0, 2).join('-') : part
+}
+
+// ── ExchangeCard ───────────────────────────────────────────
+
+export function ExchangeCard({ exchange }: { exchange: Exchange }) {
+  const nodes = exchange.outlineResponse.nodes
+  const rootNodes = nodes
+    .filter((n) => n.parentId === null)
+    .sort((a, b) => a.position - b.position)
+  const modelLabel = exchange.model.split('/').pop() ?? exchange.model
+  const time = new Date(exchange.timestamp).toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+  const numbering = buildNumbering(nodes)
+
+  return (
+    <div style={cardStyle}>
+      <div style={cardHeaderStyle}>
+        <span
+          style={{
+            ...modelPillBaseStyle,
+            background: getModelBg(exchange.model),
+            color: getModelColor(exchange.model),
+          }}
+        >
+          {modelLabel}
+        </span>
+        <span style={promptTextStyle}>{exchange.prompt}</span>
+        <span style={cardTimeStyle}>{time}</span>
+      </div>
+
+      {exchange.outlineResponse.status === 'error' && (
+        <div style={extractionErrorStyle}>
+          Outline extraction failed — showing raw response
+        </div>
+      )}
+
+      <div style={nodesContainerStyle}>
+        {rootNodes.map((node) => (
+          <NodeRow
+            key={node.id}
+            node={node}
+            allNodes={nodes}
+            numbering={numbering}
+            outlineResponseId={exchange.outlineResponse.id}
+            depth={0}
+          />
+        ))}
+      </div>
+
+      <div style={cardFooterStyle}>
+        {exchange.tokenUsage.estimatedCost > 0 && (
+          <span style={metaStyle}>
+            ${exchange.tokenUsage.estimatedCost.toFixed(4)} ·{' '}
+            {exchange.tokenUsage.promptTokens + exchange.tokenUsage.completionTokens} tokens
+          </span>
+        )}
+        <span style={metaStyle}>{nodes.length} node{nodes.length !== 1 ? 's' : ''}</span>
+      </div>
+    </div>
+  )
+}
+
+// ── NodeRow ────────────────────────────────────────────────
+
+interface NodeRowProps {
+  node: OutlineNode
+  allNodes: OutlineNode[]
+  numbering: Map<string, string>
+  outlineResponseId: string
+  depth: number
+}
+
+const NodeRow = memo(function NodeRow({
+  node,
+  allNodes,
+  numbering,
+  outlineResponseId,
+  depth,
+}: NodeRowProps) {
+  const [open, setOpen] = useState(false)
+  const [hovered, setHovered] = useState(false)
+
+  const isSelected = useAppStore(
+    (state) =>
+      state.selectedNodes.some(
+        (sn) => sn.outlineResponseId === outlineResponseId && sn.nodeId === node.id,
+      ),
+  )
+  const selectNode = useAppStore((s) => s.selectNode)
+  const deselectNode = useAppStore((s) => s.deselectNode)
+
+  const children = allNodes
+    .filter((n) => n.parentId === node.id)
+    .sort((a, b) => a.position - b.position)
+  const hasChildren = children.length > 0
+  const hasFullText = node.fullText.trim().length > 0 && node.fullText.trim() !== node.title.trim()
+  const expandable = hasChildren || hasFullText
+  const num = numbering.get(node.id) ?? ''
+
+  function handleCheckClick(e: React.MouseEvent) {
+    e.stopPropagation()
+    if (isSelected) deselectNode(outlineResponseId, node.id)
+    else selectNode(outlineResponseId, node.id)
+  }
+
+  return (
+    <div>
+      <div
+        style={nodeRowStyle(depth, isSelected)}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        onClick={() => expandable && setOpen((o) => !o)}
+      >
+        {/* Hover checkbox */}
+        <div
+          style={checkboxWrapStyle(hovered || isSelected)}
+          onClick={handleCheckClick}
+          title={isSelected ? 'Deselect node' : 'Select node for composite'}
+        >
+          <div style={checkboxStyle(isSelected)}>
+            {isSelected && <span style={checkmarkStyle}>✓</span>}
+          </div>
+        </div>
+
+        {/* Expand/collapse chevron */}
+        <span style={chevronStyle(expandable)}>
+          {open ? '▾' : '▸'}
+        </span>
+
+        {/* Hierarchical number */}
+        <span style={numStyle}>{num}</span>
+
+        {/* Title + inline preview */}
+        <span style={titleWrapStyle}>
+          <span style={nodeTitleStyle}>{node.title}</span>
+          {!open && hasFullText && (
+            <span style={previewStyle}>
+              {node.fullText.trim().slice(0, 90).replace(/\n/g, ' ')}
+              {node.fullText.trim().length > 90 ? '…' : ''}
+            </span>
+          )}
+        </span>
+
+        {/* Source model color pill */}
+        <span
+          style={{
+            ...sourceModelPillBase,
+            background: getModelBg(node.sourceModel),
+            color: getModelColor(node.sourceModel),
+          }}
+        >
+          {shortModelName(node.sourceModel)}
+        </span>
+      </div>
+
+      {open && (
+        <div>
+          {hasFullText && (
+            <div style={fullTextStyle(depth)}>{node.fullText}</div>
+          )}
+          {hasChildren && (
+            <div style={childrenGutterStyle(depth)}>
+              {children.map((child) => (
+                <NodeRow
+                  key={child.id}
+                  node={child}
+                  allNodes={allNodes}
+                  numbering={numbering}
+                  outlineResponseId={outlineResponseId}
+                  depth={depth + 1}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+})
+
+// ── SelectionBar ───────────────────────────────────────────
+
+export function SelectionBar() {
+  const selectedNodes = useAppStore((s) => s.selectedNodes)
+  const exchanges = useAppStore((s) => s.exchanges)
+  const clearSelection = useAppStore((s) => s.clearSelection)
+
+  if (selectedNodes.length === 0) return null
+
+  const modelSet = new Set<string>()
+  for (const sn of selectedNodes) {
+    const ex = exchanges.find((e) => e.outlineResponse.id === sn.outlineResponseId)
+    if (ex) modelSet.add(ex.model)
+  }
+
+  const n = selectedNodes.length
+  const m = modelSet.size
+
+  return (
+    <div style={selectionBarStyle}>
+      <span style={selectionCountStyle}>
+        {n} node{n !== 1 ? 's' : ''} from {m} model{m !== 1 ? 's' : ''}
+      </span>
+      <div style={selectionActionsStyle}>
+        <button style={combineButtonStyle}>Combine</button>
+        <button style={clearButtonStyle} onClick={clearSelection}>Clear</button>
+      </div>
+    </div>
+  )
+}
+
+// ── Styles ─────────────────────────────────────────────────
+
+const INDENT = 20
+const BASE_PADDING = 14
+
+const cardStyle: React.CSSProperties = {
+  background: '#12122a',
+  border: '1px solid #2a2a4a',
+  borderRadius: 10,
+  overflow: 'hidden',
+}
+
+const cardHeaderStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'baseline',
+  gap: 10,
+  padding: '12px 16px',
+  borderBottom: '1px solid #2a2a4a',
+}
+
+const modelPillBaseStyle: React.CSSProperties = {
+  fontSize: 11,
+  fontWeight: 600,
+  padding: '2px 8px',
+  borderRadius: 20,
+  flexShrink: 0,
+  letterSpacing: '0.3px',
+}
+
+const promptTextStyle: React.CSSProperties = {
+  flex: 1,
+  color: '#c0c0e0',
+  fontSize: 13,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+}
+
+const cardTimeStyle: React.CSSProperties = {
+  color: '#4a4a6a',
+  fontSize: 11,
+  flexShrink: 0,
+}
+
+const extractionErrorStyle: React.CSSProperties = {
+  padding: '6px 16px',
+  background: '#2a1a1a',
+  color: '#a06060',
+  fontSize: 12,
+}
+
+const nodesContainerStyle: React.CSSProperties = {
+  padding: '6px 0',
+}
+
+const nodeRowStyle = (depth: number, selected: boolean): React.CSSProperties => ({
+  display: 'flex',
+  alignItems: 'flex-start',
+  gap: 5,
+  paddingTop: 3,
+  paddingBottom: 3,
+  paddingRight: 12,
+  paddingLeft: BASE_PADDING + depth * INDENT,
+  cursor: 'pointer',
+  borderRadius: 4,
+  background: selected ? 'rgba(99,102,241,0.10)' : 'transparent',
+  transition: 'background 150ms',
+  userSelect: 'none',
+})
+
+const checkboxWrapStyle = (visible: boolean): React.CSSProperties => ({
+  flexShrink: 0,
+  opacity: visible ? 1 : 0,
+  transition: 'opacity 150ms',
+  cursor: 'pointer',
+  marginTop: 2,
+})
+
+const checkboxStyle = (checked: boolean): React.CSSProperties => ({
+  width: 13,
+  height: 13,
+  border: `1px solid ${checked ? '#6366f1' : '#4a4a6a'}`,
+  borderRadius: 3,
+  background: checked ? '#6366f1' : 'transparent',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  transition: 'background 150ms, border-color 150ms',
+})
+
+const checkmarkStyle: React.CSSProperties = {
+  color: '#fff',
+  fontSize: 9,
+  lineHeight: 1,
+  fontWeight: 700,
+}
+
+const chevronStyle = (hasContent: boolean): React.CSSProperties => ({
+  color: hasContent ? '#4a4a8a' : 'transparent',
+  flexShrink: 0,
+  fontSize: 11,
+  marginTop: 3,
+  width: 12,
+})
+
+const numStyle: React.CSSProperties = {
+  color: '#3a3a5a',
+  fontSize: 11,
+  fontWeight: 500,
+  flexShrink: 0,
+  minWidth: 28,
+  marginTop: 2,
+  fontVariantNumeric: 'tabular-nums',
+}
+
+const titleWrapStyle: React.CSSProperties = {
+  flex: 1,
+  minWidth: 0,
+}
+
+const nodeTitleStyle: React.CSSProperties = {
+  color: '#c0c0e0',
+  fontSize: 13,
+  lineHeight: 1.45,
+  display: 'block',
+}
+
+const previewStyle: React.CSSProperties = {
+  display: 'block',
+  color: '#5a5a7a',
+  fontSize: 12,
+  lineHeight: 1.4,
+  marginTop: 1,
+}
+
+const sourceModelPillBase: React.CSSProperties = {
+  flexShrink: 0,
+  fontSize: 10,
+  fontWeight: 600,
+  padding: '1px 6px',
+  borderRadius: 20,
+  letterSpacing: '0.2px',
+  marginTop: 3,
+  alignSelf: 'flex-start',
+}
+
+const fullTextStyle = (depth: number): React.CSSProperties => ({
+  paddingTop: 4,
+  paddingBottom: 8,
+  paddingLeft: BASE_PADDING + depth * INDENT + 50,
+  paddingRight: 20,
+  color: '#b0b0b0',
+  fontSize: 13,
+  lineHeight: 1.65,
+  whiteSpace: 'pre-wrap',
+})
+
+const childrenGutterStyle = (depth: number): React.CSSProperties => ({
+  borderLeft: '1px solid #2a2a4a',
+  marginLeft: BASE_PADDING + depth * INDENT + 26,
+})
+
+const cardFooterStyle: React.CSSProperties = {
+  display: 'flex',
+  justifyContent: 'space-between',
+  alignItems: 'center',
+  padding: '7px 16px',
+  borderTop: '1px solid #2a2a4a',
+}
+
+const metaStyle: React.CSSProperties = {
+  color: '#4a4a6a',
+  fontSize: 11,
+}
+
+const selectionBarStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  background: '#1a1a3a',
+  borderTop: '1px solid #3a3a6a',
+  padding: '8px 20px',
+  gap: 12,
+  flexShrink: 0,
+}
+
+const selectionCountStyle: React.CSSProperties = {
+  color: '#a0a0c0',
+  fontSize: 13,
+}
+
+const selectionActionsStyle: React.CSSProperties = {
+  display: 'flex',
+  gap: 8,
+}
+
+const combineButtonStyle: React.CSSProperties = {
+  background: '#6366f1',
+  border: 'none',
+  borderRadius: 6,
+  color: '#fff',
+  fontSize: 12,
+  fontWeight: 600,
+  padding: '5px 14px',
+  cursor: 'pointer',
+  letterSpacing: '0.2px',
+}
+
+const clearButtonStyle: React.CSSProperties = {
+  background: 'transparent',
+  border: '1px solid #3a3a5a',
+  borderRadius: 6,
+  color: '#8080a0',
+  fontSize: 12,
+  padding: '5px 12px',
+  cursor: 'pointer',
+}

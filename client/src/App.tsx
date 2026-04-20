@@ -1,13 +1,22 @@
-import { useState } from 'react'
-import type { Exchange, OutlineNode } from '@shared/types'
+import { useEffect, useRef } from 'react'
+import type { Project } from '@shared/types'
 import { useAppStore } from './store'
 import { PromptInput } from './components/PromptInput'
+import { ExchangeCard, SelectionBar } from './components/OutlineView'
 
 // ── App shell ──────────────────────────────────────────────
 
 export default function App() {
   const { projects, activeProjectId, exchanges, error, dismissError, createProject, setActiveProject } =
     useAppStore()
+  const feedRef = useRef<HTMLDivElement>(null)
+
+  // Scroll to bottom whenever a new exchange is added
+  useEffect(() => {
+    if (feedRef.current) {
+      feedRef.current.scrollTop = feedRef.current.scrollHeight
+    }
+  }, [exchanges.length])
 
   return (
     <div style={shellStyle}>
@@ -26,7 +35,7 @@ export default function App() {
           </div>
         )}
 
-        <div style={feedStyle}>
+        <div ref={feedRef} style={feedStyle}>
           {exchanges.length === 0 ? (
             <EmptyState />
           ) : (
@@ -34,7 +43,10 @@ export default function App() {
           )}
         </div>
 
-        <PromptInput />
+        <div style={bottomBarStyle}>
+          <SelectionBar />
+          <PromptInput />
+        </div>
       </div>
 
       {/* Right panel — placeholder for CompositeBuilder (Day 4) */}
@@ -51,7 +63,7 @@ function Sidebar({
   onCreateProject,
   onSelectProject,
 }: {
-  projects: ReturnType<typeof useAppStore>['projects']
+  projects: Project[]
   activeProjectId: string | null
   onCreateProject: () => void
   onSelectProject: (id: string) => void
@@ -81,105 +93,6 @@ function Sidebar({
   )
 }
 
-// ── Exchange card ──────────────────────────────────────────
-
-function ExchangeCard({ exchange }: { exchange: Exchange }) {
-  const nodes = exchange.outlineResponse.nodes
-  const rootNodes = nodes.filter((n) => n.parentId === null)
-  const modelLabel = exchange.model.split('/').pop() ?? exchange.model
-  const time = new Date(exchange.timestamp).toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-
-  return (
-    <div style={cardStyle}>
-      <div style={cardHeaderStyle}>
-        <span style={modelPillStyle}>{modelLabel}</span>
-        <span style={promptTextStyle}>{exchange.prompt}</span>
-        <span style={cardTimeStyle}>{time}</span>
-      </div>
-
-      {exchange.outlineResponse.status === 'error' && (
-        <div style={extractionErrorStyle}>
-          Outline extraction failed — showing raw response
-        </div>
-      )}
-
-      <div style={nodesContainerStyle}>
-        {rootNodes.map((node) => (
-          <NodeRow
-            key={node.id}
-            node={node}
-            allNodes={nodes}
-            depth={0}
-          />
-        ))}
-      </div>
-
-      <div style={cardFooterStyle}>
-        {exchange.tokenUsage.estimatedCost > 0 && (
-          <span style={costStyle}>
-            ${exchange.tokenUsage.estimatedCost.toFixed(4)} ·{' '}
-            {exchange.tokenUsage.promptTokens + exchange.tokenUsage.completionTokens} tokens
-          </span>
-        )}
-        <span style={nodeCountStyle}>{nodes.length} nodes</span>
-      </div>
-    </div>
-  )
-}
-
-// ── Node row ───────────────────────────────────────────────
-
-function NodeRow({
-  node,
-  allNodes,
-  depth,
-}: {
-  node: OutlineNode
-  allNodes: OutlineNode[]
-  depth: number
-}) {
-  const [open, setOpen] = useState(false)
-  const children = allNodes.filter((n) => n.parentId === node.id)
-  const hasChildren = children.length > 0
-  const hasFullText = node.fullText.trim() !== node.title.trim()
-
-  return (
-    <div>
-      <div
-        style={nodeRowStyle(depth)}
-        onClick={() => (hasChildren || hasFullText) && setOpen((o) => !o)}
-      >
-        <span style={nodeChevronStyle(hasChildren || hasFullText)}>
-          {open ? '▾' : '▸'}
-        </span>
-        <span>
-          <span style={nodeTitleStyle}>{node.title}</span>
-          {!open && hasFullText && (
-            <span style={nodePreviewStyle}>
-              {node.fullText.trim().slice(0, 90).replace(/\n/g, ' ')}
-              {node.fullText.trim().length > 90 ? '…' : ''}
-            </span>
-          )}
-        </span>
-      </div>
-
-      {open && (
-        <>
-          {hasFullText && (
-            <div style={nodeFullTextStyle(depth)}>{node.fullText}</div>
-          )}
-          {children.map((child) => (
-            <NodeRow key={child.id} node={child} allNodes={allNodes} depth={depth + 1} />
-          ))}
-        </>
-      )}
-    </div>
-  )
-}
-
 // ── Empty state ────────────────────────────────────────────
 
 function EmptyState() {
@@ -200,8 +113,8 @@ function EmptyState() {
 
 const shellStyle: React.CSSProperties = {
   display: 'flex',
-  width: '100%',
-  height: '100%',
+  width: '100vw',
+  height: '100vh',
   overflow: 'hidden',
 }
 
@@ -273,19 +186,27 @@ const newProjectBtnStyle: React.CSSProperties = {
 
 const centerStyle: React.CSSProperties = {
   flex: 1,
+  minWidth: 0,
   display: 'flex',
   flexDirection: 'column',
-  overflow: 'hidden',
-  minWidth: 0,
+  height: '100vh',
+  overflowY: 'auto',
 }
 
 const feedStyle: React.CSSProperties = {
   flex: 1,
-  overflowY: 'auto',
   padding: '24px',
   display: 'flex',
   flexDirection: 'column',
   gap: 16,
+  paddingBottom: 8,
+}
+
+const bottomBarStyle: React.CSSProperties = {
+  position: 'sticky',
+  bottom: 0,
+  background: '#1a1a2e',
+  zIndex: 10,
 }
 
 const rightPanelStyle: React.CSSProperties = {
@@ -312,117 +233,6 @@ const errorDismissStyle: React.CSSProperties = {
   opacity: 0.6,
   padding: '0 4px',
   cursor: 'pointer',
-}
-
-const cardStyle: React.CSSProperties = {
-  background: '#12122a',
-  border: '1px solid #2a2a4a',
-  borderRadius: 10,
-  overflow: 'hidden',
-}
-
-const cardHeaderStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'baseline',
-  gap: 10,
-  padding: '12px 16px',
-  borderBottom: '1px solid #2a2a4a',
-}
-
-const modelPillStyle: React.CSSProperties = {
-  background: '#1e1e50',
-  color: '#8080f0',
-  fontSize: 11,
-  fontWeight: 600,
-  padding: '2px 8px',
-  borderRadius: 20,
-  flexShrink: 0,
-  letterSpacing: '0.3px',
-}
-
-const promptTextStyle: React.CSSProperties = {
-  flex: 1,
-  color: '#c0c0e0',
-  fontSize: 13,
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap',
-}
-
-const cardTimeStyle: React.CSSProperties = {
-  color: '#4a4a6a',
-  fontSize: 11,
-  flexShrink: 0,
-}
-
-const extractionErrorStyle: React.CSSProperties = {
-  padding: '6px 16px',
-  background: '#2a1a1a',
-  color: '#a06060',
-  fontSize: 12,
-}
-
-const nodesContainerStyle: React.CSSProperties = {
-  padding: '8px 0',
-}
-
-const nodeRowStyle = (depth: number): React.CSSProperties => ({
-  display: 'flex',
-  alignItems: 'flex-start',
-  gap: 6,
-  padding: `4px 16px 4px ${16 + depth * 20}px`,
-  cursor: 'pointer',
-  borderRadius: 4,
-  transition: 'background 0.1s',
-})
-
-const nodeChevronStyle = (hasContent: boolean): React.CSSProperties => ({
-  color: hasContent ? '#4a4a8a' : 'transparent',
-  flexShrink: 0,
-  fontSize: 12,
-  marginTop: 2,
-  userSelect: 'none',
-})
-
-const nodeTitleStyle: React.CSSProperties = {
-  color: '#c0c0e0',
-  fontSize: 13,
-  lineHeight: 1.4,
-}
-
-const nodePreviewStyle: React.CSSProperties = {
-  display: 'block',
-  color: '#5a5a7a',
-  fontSize: 12,
-  lineHeight: 1.4,
-  marginTop: 1,
-}
-
-const nodeFullTextStyle = (depth: number): React.CSSProperties => ({
-  padding: `4px 16px 8px ${16 + depth * 20 + 22}px`,
-  color: '#8888a8',
-  fontSize: 13,
-  lineHeight: 1.6,
-  whiteSpace: 'pre-wrap',
-})
-
-const cardFooterStyle: React.CSSProperties = {
-  display: 'flex',
-  justifyContent: 'space-between',
-  alignItems: 'center',
-  padding: '8px 16px',
-  borderTop: '1px solid #2a2a4a',
-  gap: 12,
-}
-
-const costStyle: React.CSSProperties = {
-  color: '#4a4a6a',
-  fontSize: 11,
-}
-
-const nodeCountStyle: React.CSSProperties = {
-  color: '#4a4a6a',
-  fontSize: 11,
 }
 
 const emptyStateStyle: React.CSSProperties = {
