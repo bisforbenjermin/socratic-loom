@@ -1,10 +1,11 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type { Project } from '@shared/types'
 import { useAppStore } from './store'
 import { PromptInput } from './components/PromptInput'
 import { ExchangeCard, SelectionBar } from './components/OutlineView'
 import { CompositeBuilder } from './components/CompositeBuilder'
 import { MasterContext } from './components/MasterContext'
+import { SessionTimeline } from './components/SessionTimeline'
 
 // ── App shell ──────────────────────────────────────────────
 
@@ -15,6 +16,7 @@ export default function App() {
     openContextPanel, closeRightPanel,
   } = useAppStore()
   const feedRef = useRef<HTMLDivElement>(null)
+  const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map())
 
   // Scroll to bottom whenever a new exchange is added
   useEffect(() => {
@@ -22,6 +24,11 @@ export default function App() {
       feedRef.current.scrollTop = feedRef.current.scrollHeight
     }
   }, [exchanges.length])
+
+  const scrollToExchange = useCallback((id: string) => {
+    const el = cardRefs.current.get(id)
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [])
 
   return (
     <div style={shellStyle}>
@@ -41,12 +48,30 @@ export default function App() {
           </div>
         )}
 
-        <div ref={feedRef} style={feedStyle}>
-          {exchanges.length === 0 ? (
-            <EmptyState />
-          ) : (
-            exchanges.map((ex) => <ExchangeCard key={ex.id} exchange={ex} />)
-          )}
+        <div style={centerBodyStyle}>
+          <SessionTimeline
+            exchanges={exchanges}
+            lastIndex={exchanges.length - 1}
+            onScrollTo={scrollToExchange}
+          />
+
+          <div ref={feedRef} style={feedStyle}>
+            {exchanges.length === 0 ? (
+              <EmptyState />
+            ) : (
+              exchanges.map((ex, i) => (
+                <ExchangeCard
+                  key={ex.id}
+                  exchange={ex}
+                  exchangesAfter={exchanges.length - 1 - i}
+                  cardRef={(el) => {
+                    if (el) cardRefs.current.set(ex.id, el)
+                    else cardRefs.current.delete(ex.id)
+                  }}
+                />
+              ))
+            )}
+          </div>
         </div>
 
         <div style={bottomBarStyle}>
@@ -258,7 +283,15 @@ const centerStyle: React.CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   height: '100vh',
-  overflowY: 'auto',
+  overflow: 'hidden',
+}
+
+const centerBodyStyle: React.CSSProperties = {
+  flex: 1,
+  display: 'flex',
+  flexDirection: 'row',
+  minHeight: 0,
+  overflow: 'hidden',
 }
 
 const feedStyle: React.CSSProperties = {
@@ -268,6 +301,7 @@ const feedStyle: React.CSSProperties = {
   flexDirection: 'column',
   gap: 16,
   paddingBottom: 8,
+  overflowY: 'auto',
 }
 
 const bottomBarStyle: React.CSSProperties = {

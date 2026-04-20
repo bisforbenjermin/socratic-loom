@@ -1,4 +1,4 @@
-import { memo, useState } from 'react'
+import { memo, useRef, useState } from 'react'
 import type { Exchange, OutlineNode } from '@shared/types'
 import { useAppStore } from '../store'
 
@@ -57,7 +57,15 @@ function shortModelName(model: string): string {
 
 // ── ExchangeCard ───────────────────────────────────────────
 
-export function ExchangeCard({ exchange }: { exchange: Exchange }) {
+export function ExchangeCard({
+  exchange,
+  exchangesAfter,
+  cardRef,
+}: {
+  exchange: Exchange
+  exchangesAfter: number
+  cardRef?: (el: HTMLDivElement | null) => void
+}) {
   const nodes = exchange.outlineResponse.nodes
   const rootNodes = nodes
     .filter((n) => n.parentId === null)
@@ -69,14 +77,38 @@ export function ExchangeCard({ exchange }: { exchange: Exchange }) {
   })
   const numbering = buildNumbering(nodes)
   const stageMergeContent = useAppStore((s) => s.stageMergeContent)
+  const rewindToExchange = useAppStore((s) => s.rewindToExchange)
+
+  const [hovered, setHovered] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const domRef = useRef<HTMLDivElement | null>(null)
 
   function handleMerge() {
     const content = exchange.outlineResponse.rawResponse.trim()
     if (content) stageMergeContent(content)
   }
 
+  function handleRewindClick() {
+    if (exchangesAfter === 0) return
+    setConfirming(true)
+  }
+
+  function handleConfirm() {
+    // Add fade-out class to all subsequent cards, then rewind after animation
+    setConfirming(false)
+    rewindToExchange(exchange.id)
+  }
+
   return (
-    <div style={cardStyle}>
+    <div
+      ref={(el) => {
+        domRef.current = el
+        cardRef?.(el)
+      }}
+      style={cardStyle}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => { setHovered(false); setConfirming(false) }}
+    >
       <div style={cardHeaderStyle}>
         <span
           style={{
@@ -92,7 +124,25 @@ export function ExchangeCard({ exchange }: { exchange: Exchange }) {
           Merge →
         </button>
         <span style={cardTimeStyle}>{time}</span>
+
+        {/* Rewind button — visible on hover when there are later exchanges */}
+        {exchangesAfter > 0 && (hovered || confirming) && !confirming && (
+          <button style={rewindButtonStyle} onClick={handleRewindClick} title="Rewind to here">
+            ↩ Rewind
+          </button>
+        )}
       </div>
+
+      {/* Confirmation banner */}
+      {confirming && (
+        <div style={confirmBannerStyle}>
+          <span style={confirmTextStyle}>
+            Remove {exchangesAfter} exchange{exchangesAfter !== 1 ? 's' : ''} after this?
+          </span>
+          <button style={confirmYesStyle} onClick={handleConfirm}>Remove</button>
+          <button style={confirmNoStyle} onClick={() => setConfirming(false)}>Cancel</button>
+        </div>
+      )}
 
       {exchange.outlineResponse.status === 'error' && (
         <div style={extractionErrorStyle}>
@@ -331,6 +381,55 @@ const mergeButtonStyle: React.CSSProperties = {
   cursor: 'pointer',
   flexShrink: 0,
   letterSpacing: '0.2px',
+}
+
+const rewindButtonStyle: React.CSSProperties = {
+  background: 'rgba(251,191,36,0.1)',
+  border: '1px solid rgba(251,191,36,0.25)',
+  borderRadius: 5,
+  color: '#d4a017',
+  fontSize: 10,
+  fontWeight: 600,
+  padding: '2px 7px',
+  cursor: 'pointer',
+  flexShrink: 0,
+  letterSpacing: '0.2px',
+}
+
+const confirmBannerStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 8,
+  padding: '7px 16px',
+  background: 'rgba(251,191,36,0.07)',
+  borderBottom: '1px solid rgba(251,191,36,0.15)',
+}
+
+const confirmTextStyle: React.CSSProperties = {
+  flex: 1,
+  fontSize: 12,
+  color: '#a08030',
+}
+
+const confirmYesStyle: React.CSSProperties = {
+  background: '#c0392b',
+  border: 'none',
+  borderRadius: 5,
+  color: '#fff',
+  fontSize: 11,
+  fontWeight: 600,
+  padding: '3px 10px',
+  cursor: 'pointer',
+}
+
+const confirmNoStyle: React.CSSProperties = {
+  background: 'transparent',
+  border: '1px solid #3a3a5a',
+  borderRadius: 5,
+  color: '#6060a0',
+  fontSize: 11,
+  padding: '3px 10px',
+  cursor: 'pointer',
 }
 
 const extractionErrorStyle: React.CSSProperties = {

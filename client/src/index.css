@@ -43,3 +43,13 @@ textarea, select, input {
   font-size: inherit;
   color: inherit;
 }
+
+@keyframes fadeOut {
+  from { opacity: 1; transform: translateX(0); }
+  to   { opacity: 0; transform: translateX(8px); }
+}
+
+.exchange-fading-out {
+  animation: fadeOut 200ms ease forwards;
+  pointer-events: none;
+}
