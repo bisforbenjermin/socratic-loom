@@ -6,6 +6,7 @@ import { ExchangeCard, SelectionBar } from './components/OutlineView'
 import { CompositeBuilder } from './components/CompositeBuilder'
 import { MasterContext } from './components/MasterContext'
 import { SessionTimeline } from './components/SessionTimeline'
+import { StreamingCard } from './components/StreamingCard'
 
 // ── App shell ──────────────────────────────────────────────
 
@@ -18,12 +19,14 @@ export default function App() {
   const feedRef = useRef<HTMLDivElement>(null)
   const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map())
 
-  // Scroll to bottom whenever a new exchange is added
+  const streamingExchange = useAppStore((s) => s.streamingExchange)
+
+  // Scroll to bottom on new exchange or streaming start
   useEffect(() => {
     if (feedRef.current) {
       feedRef.current.scrollTop = feedRef.current.scrollHeight
     }
-  }, [exchanges.length])
+  }, [exchanges.length, !!streamingExchange])
 
   const scrollToExchange = useCallback((id: string) => {
     const el = cardRefs.current.get(id)
@@ -71,6 +74,7 @@ export default function App() {
                 />
               ))
             )}
+            <StreamingCard />
           </div>
         </div>
 

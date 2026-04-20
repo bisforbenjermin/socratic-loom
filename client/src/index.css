@@ -53,3 +53,13 @@ textarea, select, input {
   animation: fadeOut 200ms ease forwards;
   pointer-events: none;
 }
+
+@keyframes progressSlide {
+  0%   { transform: translateX(-250%); }
+  100% { transform: translateX(350%); }
+}
+
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0; }
+}

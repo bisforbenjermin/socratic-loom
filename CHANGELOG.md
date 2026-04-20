@@ -97,9 +97,14 @@ Outline rendering working. Two bugs caught and fixed during Day 3 morning: (1) d
 - [x] Both client + server TypeScript compile clean (`npx tsc --noEmit`)
 
 ### Shipped (afternoon)
-- [ ] MasterContext panel with SHA-256 versioning
-- [ ] Context injection into prompts + masterContextHash on Exchange
-- [ ] Context indicator on PromptInput
+- [x] `client/src/utils/hash.ts` — SHA-256 via Web Crypto API (`crypto.subtle.digest`)
+- [x] `client/src/components/MasterContext.tsx` — editable textarea, 2s debounce auto-save, content-hash versioning (v1, v2…), pending merge section with AI synthesis via Haiku
+- [x] `store.ts`: masterContext state, saveMasterContext (hashes + increments displayVersion), stageMergeContent, mergeIntoContext (Haiku synthesis → rawResponse as merged content), openContextPanel, clearPendingMerge; persist version bumped to 2
+- [x] `sendPrompt` now injects masterContext.content as system prompt prefix when set; Exchange.masterContextHash populated
+- [x] Right panel tabbed: Composite | Context tabs with shared close button
+- [x] "Merge →" button on every ExchangeCard → stages rawResponse for merge into context
+- [x] Context indicator in PromptInput: "Context v{n} attached" badge / "+ Add context" link
+- [x] "Set context" / "Context v{n}" button in sidebar bottom
 
 ### Value Checkpoint
 - Time for a real task (Socratic Loom): ___ min
@@ -107,7 +112,7 @@ Outline rendering working. Two bugs caught and fixed during Day 3 morning: (1) d
 - Faster? YES / NO
 
 ### Notes
-Core loop working end-to-end: prompt Claude → prompt GPT (switch model) → select nodes from both → Combine → reorder/annotate → Generate → synthesis appears as new outline card in feed. Synthesis prompt wraps nodes with source model attribution and user annotations. Nodes are true snapshots — survive any future rewind.
+Core loop working end-to-end: prompt Claude → prompt GPT (switch model) → select nodes from both → Combine → reorder/annotate → Generate → synthesis appears as new outline card in feed. Synthesis prompt wraps nodes with source model attribution and user annotations. Nodes are true snapshots — survive any future rewind. Master context is injected as system prompt prefix on every subsequent prompt — model always has project background without the user needing to repeat it.
 
 ---
 

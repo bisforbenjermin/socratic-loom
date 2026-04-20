@@ -59,8 +59,6 @@ app.post('/api/prompt', async (c) => {
   }
 
   const promptId = randomUUID()
-
-  // Prepend Phase 1 structuring instruction to whatever system prompt the client passed.
   const effectiveSystemPrompt = PHASE1_SYSTEM_PREFIX + systemPrompt
 
   let result
@@ -72,19 +70,24 @@ app.post('/api/prompt', async (c) => {
     return c.json({ error: message }, 502)
   }
 
-  // Streaming: return SSE chunks. Extraction runs client-triggered on 'done'.
+  // Streaming: send text chunks then run extraction and send outline event.
   if (stream && result.textStream) {
     return streamSSE(c, async (sse) => {
       const reader = result.textStream!.getReader()
+      let fullText = ''
       try {
         while (true) {
           const { done, value } = await reader.read()
-          if (done) {
-            await sse.writeSSE({ event: 'done', data: '' })
-            break
-          }
+          if (done) break
+          fullText += value
           await sse.writeSSE({ event: 'chunk', data: value })
         }
+        // Full text accumulated — run Phase 2 extraction and send outline
+        const outlineResponse = await extractOutline(fullText, modelId, promptId)
+        await sse.writeSSE({ event: 'outline', data: JSON.stringify(outlineResponse) })
+        await sse.writeSSE({ event: 'done', data: '' })
+      } catch {
+        // Client disconnected — nothing to do
       } finally {
         reader.releaseLock()
       }
@@ -94,7 +97,6 @@ app.post('/api/prompt', async (c) => {
   // Non-streaming: run Phase 2 extraction and return structured outline.
   const outlineResponse = await extractOutline(result.text, modelId, promptId)
 
-  // Fill in Phase 1 token usage (extractor leaves tokenUsage: null for the route to populate).
   if (result.usage) {
     const primaryUsage: TokenUsage = {
       promptTokens: result.usage.promptTokens,
@@ -110,6 +112,23 @@ app.post('/api/prompt', async (c) => {
   }
 
   return c.json({ outlineResponse, model: modelId, promptId })
+})
+
+// Extract outline from partial/stopped text — used when client aborts streaming
+app.post('/api/extract', async (c) => {
+  let body: { text?: string; model?: string; promptId?: string }
+  try {
+    body = await c.req.json()
+  } catch {
+    return c.json({ error: 'Invalid JSON body' }, 400)
+  }
+
+  const { text, model: modelId, promptId } = body
+  if (!text || !modelId) return c.json({ error: 'Missing text or model' }, 400)
+
+  const outlineResponse = await extractOutline(text, modelId, promptId ?? randomUUID())
+  outlineResponse.status = 'partial'
+  return c.json({ outlineResponse })
 })
 
 // ── Start ─────────────────────────────────────────────────

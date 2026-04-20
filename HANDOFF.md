@@ -1,7 +1,7 @@
 # HANDOFF.md — Socratic Loom Sprint Context
-**Last updated:** Day 4 morning — CompositeBuilder + cross-model synthesis complete
+**Last updated:** Day 4 complete — MasterContext, context injection, tabbed right panel
 **Updated by:** Claude Code
-**Sprint day:** 4 of 7
+**Sprint day:** 4 of 7 — COMPLETE
 
 ---
 
@@ -38,7 +38,12 @@ The Socratic Loom is a cross-model AI working session manager. Core workflow: us
 - [x] Composite store actions — createComposite (snapshots), reorderCompositeNode, annotateCompositeNode, removeCompositeNode, routeComposite (sends to backend, result lands in feed)
 - [x] SelectionBar "Combine" wired to createComposite — opens right panel with snapshotted nodes
 - [x] End-to-end cross-model synthesis working (Claude → GPT → clip → combine → route)
-- [ ] Master context panel
+- [x] MasterContext panel (`client/src/components/MasterContext.tsx`) — editable textarea, 2s debounce save, SHA-256 content-hash versioning, pending merge with AI synthesis
+- [x] Context injection — sendPrompt injects masterContext.content as system prefix; Exchange.masterContextHash populated
+- [x] Right panel tabbed (Composite | Context) with shared tab bar
+- [x] "Merge →" on every ExchangeCard — stages rawResponse for AI merge into context
+- [x] Context indicator on PromptInput ("Context v{n} attached" / "+ Add context")
+- [x] Context button in sidebar footer
 - [ ] Streaming responses (UI side)
 - [ ] Conversation rewind UI
 - [ ] Outline throttle
@@ -75,12 +80,15 @@ client/
   src/
     main.tsx                — React root mount
     index.css               — dark theme reset (bg #1a1a2e)
-    store.ts                — useAppStore: projects, exchanges, selectedNodes, composites, activeCompositeId, rightPanelOpen; all composite actions + routeComposite
-    App.tsx                 — three-panel shell; right panel renders <CompositeBuilder /> when rightPanelOpen
+    store.ts                — useAppStore: projects, exchanges, selectedNodes, composites, masterContext, rightPanelTab; all composite + context actions; sendPrompt injects context
+    App.tsx                 — three-panel shell; right panel = RightPanel with Composite|Context tabs
+    utils/
+      hash.ts               — sha256() via Web Crypto API
     components/
-      PromptInput.tsx       — expandable textarea, model dropdown, ⌘↩ submit, loadModels on mount
-      OutlineView.tsx       — ExchangeCard, NodeRow (React.memo), SelectionBar; hierarchical numbering, hover checkboxes, model color pills, expand/collapse, cross-outline selection; Combine wired to createComposite
-      CompositeBuilder.tsx  — right panel; @dnd-kit sortable nodes, per-node annotation, model selector, synthesis prompt builder, Generate → routeComposite
+      PromptInput.tsx       — textarea, model dropdown, ⌘↩, context badge/link
+      OutlineView.tsx       — ExchangeCard (with Merge → button), NodeRow, SelectionBar
+      CompositeBuilder.tsx  — @dnd-kit sortable nodes, annotations, Generate → routeComposite
+      MasterContext.tsx     — editable textarea, debounce save, SHA-256 versioning, pending merge + AI synthesis
 
 scripts/
   test-outline.ts           — CLI test harness: send prompt, print tree, report extraction rate
@@ -117,24 +125,20 @@ DECISION-010: Omit system param when empty in Anthropic adapter — REASON: Anth
 - Event logger context (`setContext(projectId, sessionId)`) is implemented but not yet wired into routes — needs to be called per-request before routes can log events
 - Exchange persistence: exchanges are in-memory client state only — no backend storage call yet. Fine for Day 3; add when CompositeBuilder needs to reference them
 - No backend routes for Projects, Sessions, Composites, or Advisors yet
-- Master context panel not yet built — MasterContext type exists in shared/types.ts but no UI or injection yet
-- Exchange + Composite persistence is client-side Zustand only — no backend storage call yet
-- Event logger `setContext()` not wired into routes — events not being logged yet (deferred to Day 7 integration pass)
-- Composite synthesis uses `/api/prompt` directly — no dedicated `/api/composite` route yet
+- Exchange + Composite persistence is client-side Zustand only — no backend storage call yet (deferred)
+- Event logger `setContext()` not wired — events not being logged yet (Day 7 integration pass)
+- Zustand persist version bumped to 2 — old localStorage state will be cleared on first load after update
 
 ---
 
 ## What to build next
 
-**Immediate next task:** Day 4 afternoon — MasterContext panel + context injection
+**Immediate next task:** Day 5 — Rewind UI, Streaming, Throttle gate
 
-**Day 4 afternoon goals:**
-1. `MasterContext` component in sidebar or modal — editable textarea, auto-save on blur/change
-2. SHA-256 content-hash versioning on every save (already in MasterContext type) — use `crypto.subtle.digest` in browser
-3. "Merge into context" button on ExchangeCard — appends raw response to master context
-4. Inject active masterContextHash into every Exchange sent from PromptInput
-5. Show context indicator (version badge) on PromptInput when context is active
-6. Value checkpoint: time a real task end-to-end vs manual browser tabs
+**Day 5 goals:**
+1. Conversation rewind — "Rewind to here" button on each ExchangeCard, confirmation dialog, fade animation on discarded cards, session timeline dots in sidebar
+2. SSE streaming — update /api/prompt client call to consume SSE chunks, render outline the instant Phase 2 extraction completes (not after full prose streams), Stop button that keeps parsed nodes with status 'partial'
+3. Outline throttle gate — toggle near prompt input; ON = outline-only first call (titles + 1-sentence summaries), then selective per-node "Expand" fetches; token cost counter shows savings vs full response
 
 ---
 
@@ -171,7 +175,7 @@ Key architectural rules:
 - Two-phase outline extraction: target model responds naturally, cheap model (Haiku/4o-mini) extracts OutlineNode[] via JSON mode
 - server/src/env.ts must be the first import in index.ts (loads .env from project root)
 
-Days 1-4 morning complete: types, storage, event logger, model adapters, outline extractor, Hono routes, Zustand store, three-panel layout, PromptInput, OutlineView (hover checkboxes, model pills, cross-outline selection), CompositeBuilder (dnd-kit reorder, annotations, synthesis routing) — full cross-model loop working end-to-end.
+Days 1-4 complete: types, storage, event logger, model adapters, outline extractor, Hono routes, Zustand store, three-panel layout, PromptInput, OutlineView, CompositeBuilder (dnd-kit), MasterContext (SHA-256 versioning, AI merge, context injection) — full cross-model loop working end-to-end including persistent project context.
 
 Current task: [DESCRIBE WHAT YOU'RE BUILDING TODAY]
 ```

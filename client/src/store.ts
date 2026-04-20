@@ -27,13 +27,25 @@ export interface SelectedNode {
   nodeId: string
 }
 
-// ── API response shape from POST /api/prompt ──────────────
+// ── API response shapes ────────────────────────────────────
 
 interface PromptApiResponse {
   outlineResponse: OutlineResponse
   model: string
   promptId: string
 }
+
+export interface StreamingExchange {
+  id: string
+  prompt: string
+  model: string
+  sessionId: string
+  traceId: string
+  text: string
+}
+
+// AbortController lives outside persist — not serializable
+let activeAbortController: AbortController | null = null
 
 // ── Store ──────────────────────────────────────────────────
 
@@ -52,6 +64,7 @@ interface AppState {
   pendingMergeContent: string | null
   rightPanelOpen: boolean
   rightPanelTab: 'composite' | 'context'
+  streamingExchange: StreamingExchange | null
   isLoading: boolean
   isSynthesizing: boolean
   isMerging: boolean
@@ -62,6 +75,7 @@ interface AppState {
   setActiveProject: (projectId: string) => void
   setSelectedModel: (modelId: string) => void
   sendPrompt: (promptText: string) => Promise<void>
+  stopStreaming: () => Promise<void>
   selectNode: (outlineResponseId: string, nodeId: string) => void
   deselectNode: (outlineResponseId: string, nodeId: string) => void
   clearSelection: () => void
@@ -104,6 +118,7 @@ export const useAppStore = create<AppState>()(
   pendingMergeContent: null,
   rightPanelOpen: false,
   rightPanelTab: 'composite',
+  streamingExchange: null,
   isLoading: false,
   isSynthesizing: false,
   isMerging: false,
@@ -171,7 +186,7 @@ export const useAppStore = create<AppState>()(
     }
   },
 
-  // ── Prompt sending ─────────────────────────────────────
+  // ── Prompt sending (streaming) ─────────────────────────
 
   sendPrompt: async (promptText) => {
     if (!get().activeSessionId) {
@@ -183,59 +198,141 @@ export const useAppStore = create<AppState>()(
     const traceId = crypto.randomUUID()
     const exchangeId = crypto.randomUUID()
 
-    set({ isLoading: true, error: null })
+    const controller = new AbortController()
+    activeAbortController = controller
+
+    const streaming: StreamingExchange = {
+      id: exchangeId,
+      prompt: promptText,
+      model: selectedModel,
+      sessionId,
+      traceId,
+      text: '',
+    }
+
+    set({ isLoading: true, error: null, streamingExchange: streaming })
+
+    const body: Record<string, unknown> = {
+      model: selectedModel,
+      userPrompt: promptText,
+      stream: true,
+    }
+    if (masterContext?.content.trim()) {
+      body.systemPrompt = `MASTER CONTEXT (always consider this when responding):\n\n${masterContext.content.trim()}`
+    }
 
     try {
-      const body: Record<string, unknown> = { model: selectedModel, userPrompt: promptText }
-
-      // Inject master context as system prompt prefix when active
-      if (masterContext?.content.trim()) {
-        body.systemPrompt = `MASTER CONTEXT (always consider this when responding):\n\n${masterContext.content.trim()}`
-      }
-
       const res = await fetch('/api/prompt', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
+        signal: controller.signal,
       })
 
-      if (!res.ok) {
+      if (!res.ok || !res.body) {
         const errBody = await res.json().catch(() => ({ error: `HTTP ${res.status}` }))
         throw new Error((errBody as { error?: string }).error ?? `HTTP ${res.status}`)
       }
 
-      const data = (await res.json()) as PromptApiResponse
+      const reader = res.body.getReader()
+      const decoder = new TextDecoder()
+      let buf = ''
 
-      const now = new Date().toISOString()
-      const tokenUsage: TokenUsage = data.outlineResponse.tokenUsage ?? {
-        promptTokens: 0,
-        completionTokens: 0,
-        model: selectedModel,
-        estimatedCost: 0,
-        timestamp: now,
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buf += decoder.decode(value, { stream: true })
+
+        // Parse SSE messages separated by double newline
+        const messages = buf.split('\n\n')
+        buf = messages.pop() ?? ''
+
+        for (const msg of messages) {
+          let event = ''
+          let data = ''
+          for (const line of msg.split('\n')) {
+            if (line.startsWith('event: ')) event = line.slice(7).trim()
+            else if (line.startsWith('data: ')) data = line.slice(6)
+          }
+
+          if (event === 'chunk') {
+            set((s) => ({
+              streamingExchange: s.streamingExchange
+                ? { ...s.streamingExchange, text: s.streamingExchange.text + data }
+                : s.streamingExchange,
+            }))
+          } else if (event === 'outline') {
+            const outlineResponse = JSON.parse(data) as OutlineResponse
+            const now = new Date().toISOString()
+            const exchange: Exchange = {
+              id: exchangeId,
+              sessionId,
+              traceId,
+              prompt: promptText,
+              model: selectedModel,
+              masterContextHash: masterContext?.contentHash ?? null,
+              outlineResponse,
+              tokenUsage: outlineResponse.tokenUsage ?? {
+                promptTokens: 0,
+                completionTokens: 0,
+                model: selectedModel,
+                estimatedCost: 0,
+                timestamp: now,
+              },
+              timestamp: now,
+            }
+            set((s) => ({
+              exchanges: [...s.exchanges, exchange],
+              streamingExchange: null,
+              isLoading: false,
+            }))
+          }
+        }
       }
+    } catch (err) {
+      if ((err as Error).name === 'AbortError') return // handled by stopStreaming
+      set({ isLoading: false, streamingExchange: null, error: err instanceof Error ? err.message : 'Unknown error' })
+    } finally {
+      activeAbortController = null
+    }
+  },
 
+  stopStreaming: async () => {
+    const { streamingExchange } = get()
+    if (!streamingExchange) return
+
+    activeAbortController?.abort()
+    activeAbortController = null
+
+    const { id, prompt, model, sessionId, traceId, text } = streamingExchange
+    set({ isLoading: false, streamingExchange: null })
+
+    if (!text.trim()) return
+
+    // Extract outline from whatever text was accumulated
+    try {
+      const res = await fetch('/api/extract', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, model, promptId: id }),
+      })
+      if (!res.ok) return
+      const data = (await res.json()) as { outlineResponse: OutlineResponse }
+      const now = new Date().toISOString()
       const exchange: Exchange = {
-        id: exchangeId,
+        id,
         sessionId,
         traceId,
-        prompt: promptText,
-        model: selectedModel,
-        masterContextHash: masterContext?.contentHash ?? null,
+        prompt,
+        model,
+        masterContextHash: get().masterContext?.contentHash ?? null,
         outlineResponse: data.outlineResponse,
-        tokenUsage,
+        tokenUsage: { promptTokens: 0, completionTokens: 0, model, estimatedCost: 0, timestamp: now },
         timestamp: now,
       }
-
-      set((state) => ({
-        exchanges: [...state.exchanges, exchange],
-        isLoading: false,
-      }))
-    } catch (err) {
-      set({
-        isLoading: false,
-        error: err instanceof Error ? err.message : 'Unknown error',
-      })
+      set((s) => ({ exchanges: [...s.exchanges, exchange] }))
+    } catch {
+      // Non-fatal — partial text is lost
     }
   },
 
