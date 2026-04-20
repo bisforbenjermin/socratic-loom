@@ -6,7 +6,7 @@ const MAX_LINES = 4
 
 export function PromptInput() {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const { availableModels, selectedModel, setSelectedModel, sendPrompt, isLoading, loadModels } =
+  const { availableModels, selectedModel, setSelectedModel, sendPrompt, isLoading, loadModels, masterContext, openContextPanel } =
     useAppStore()
 
   useEffect(() => {
@@ -82,7 +82,18 @@ export function PromptInput() {
         </div>
       </div>
 
-      <p style={hintStyle}>⌘↩ send · model changes take effect on next prompt</p>
+      <div style={hintRowStyle}>
+        <p style={hintStyle}>⌘↩ send · model changes take effect on next prompt</p>
+        {masterContext?.content.trim() ? (
+          <button style={contextBadgeStyle} onClick={openContextPanel} title="View master context">
+            Context v{masterContext.displayVersion} attached
+          </button>
+        ) : (
+          <button style={contextEmptyStyle} onClick={openContextPanel} title="Set master context">
+            + Add context
+          </button>
+        )}
+      </div>
     </div>
   )
 }
@@ -154,8 +165,35 @@ const spinnerStyle: React.CSSProperties = {
   animation: 'spin 1s linear infinite',
 }
 
-const hintStyle: React.CSSProperties = {
+const hintRowStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
   marginTop: 6,
+}
+
+const hintStyle: React.CSSProperties = {
   fontSize: 11,
   color: '#4a4a6a',
+}
+
+const contextBadgeStyle: React.CSSProperties = {
+  background: 'rgba(99,102,241,0.15)',
+  border: '1px solid rgba(99,102,241,0.3)',
+  borderRadius: 20,
+  color: '#8080d0',
+  fontSize: 10,
+  fontWeight: 600,
+  padding: '2px 8px',
+  cursor: 'pointer',
+  letterSpacing: '0.2px',
+}
+
+const contextEmptyStyle: React.CSSProperties = {
+  background: 'transparent',
+  border: 'none',
+  color: '#4a4a6a',
+  fontSize: 11,
+  cursor: 'pointer',
+  padding: 0,
 }

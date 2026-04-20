@@ -112,7 +112,7 @@ function SortableNode({
 
 // ── CompositeBuilder ───────────────────────────────────────
 
-export function CompositeBuilder() {
+export function CompositeBuilder({ hideHeader = false }: { hideHeader?: boolean }) {
   const activeCompositeId = useAppStore((s) => s.activeCompositeId)
   const composites = useAppStore((s) => s.composites)
   const availableModels = useAppStore((s) => s.availableModels)
@@ -157,12 +157,14 @@ export function CompositeBuilder() {
 
   return (
     <div style={panelStyle}>
-      {/* Header */}
-      <div style={headerStyle}>
-        <span style={headerTitleStyle}>Composite</span>
-        <span style={nodeCountStyle}>{composite.nodes.length} nodes</span>
-        <button style={closeButtonStyle} onClick={closeRightPanel} title="Close">✕</button>
-      </div>
+      {/* Header — hidden when embedded in tabbed RightPanel */}
+      {!hideHeader && (
+        <div style={headerStyle}>
+          <span style={headerTitleStyle}>Composite</span>
+          <span style={nodeCountStyle}>{composite.nodes.length} nodes</span>
+          <button style={closeButtonStyle} onClick={closeRightPanel} title="Close">✕</button>
+        </div>
+      )}
 
       {/* Sortable node list */}
       <div style={nodeListStyle}>
@@ -224,13 +226,11 @@ export function CompositeBuilder() {
 // ── Styles ─────────────────────────────────────────────────
 
 const panelStyle: React.CSSProperties = {
-  width: 320,
-  height: '100vh',
-  background: '#12122a',
-  borderLeft: '1px solid #2a2a4a',
   display: 'flex',
   flexDirection: 'column',
-  flexShrink: 0,
+  flex: 1,
+  minHeight: 0,
+  overflow: 'hidden',
 }
 
 const headerStyle: React.CSSProperties = {
@@ -430,14 +430,10 @@ const generateButtonStyle = (disabled: boolean): React.CSSProperties => ({
 })
 
 const emptyStyle: React.CSSProperties = {
-  width: 320,
-  height: '100vh',
-  background: '#12122a',
-  borderLeft: '1px solid #2a2a4a',
   display: 'flex',
+  flex: 1,
   alignItems: 'center',
   justifyContent: 'center',
-  flexShrink: 0,
 }
 
 const emptyTextStyle: React.CSSProperties = {

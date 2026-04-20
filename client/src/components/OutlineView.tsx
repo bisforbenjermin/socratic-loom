@@ -2,6 +2,7 @@ import { memo, useState } from 'react'
 import type { Exchange, OutlineNode } from '@shared/types'
 import { useAppStore } from '../store'
 
+
 // ── Hierarchical numbering ─────────────────────────────────
 
 function buildNumbering(nodes: OutlineNode[]): Map<string, string> {
@@ -67,6 +68,12 @@ export function ExchangeCard({ exchange }: { exchange: Exchange }) {
     minute: '2-digit',
   })
   const numbering = buildNumbering(nodes)
+  const stageMergeContent = useAppStore((s) => s.stageMergeContent)
+
+  function handleMerge() {
+    const content = exchange.outlineResponse.rawResponse.trim()
+    if (content) stageMergeContent(content)
+  }
 
   return (
     <div style={cardStyle}>
@@ -81,6 +88,9 @@ export function ExchangeCard({ exchange }: { exchange: Exchange }) {
           {modelLabel}
         </span>
         <span style={promptTextStyle}>{exchange.prompt}</span>
+        <button style={mergeButtonStyle} onClick={handleMerge} title="Merge into master context">
+          Merge →
+        </button>
         <span style={cardTimeStyle}>{time}</span>
       </div>
 
@@ -308,6 +318,19 @@ const cardTimeStyle: React.CSSProperties = {
   color: '#4a4a6a',
   fontSize: 11,
   flexShrink: 0,
+}
+
+const mergeButtonStyle: React.CSSProperties = {
+  background: 'transparent',
+  border: '1px solid #2a2a4a',
+  borderRadius: 5,
+  color: '#5050a0',
+  fontSize: 10,
+  fontWeight: 600,
+  padding: '2px 7px',
+  cursor: 'pointer',
+  flexShrink: 0,
+  letterSpacing: '0.2px',
 }
 
 const extractionErrorStyle: React.CSSProperties = {

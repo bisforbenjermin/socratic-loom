@@ -4,12 +4,16 @@ import { useAppStore } from './store'
 import { PromptInput } from './components/PromptInput'
 import { ExchangeCard, SelectionBar } from './components/OutlineView'
 import { CompositeBuilder } from './components/CompositeBuilder'
+import { MasterContext } from './components/MasterContext'
 
 // ── App shell ──────────────────────────────────────────────
 
 export default function App() {
-  const { projects, activeProjectId, exchanges, error, dismissError, createProject, setActiveProject, rightPanelOpen } =
-    useAppStore()
+  const {
+    projects, activeProjectId, exchanges, error, dismissError,
+    createProject, setActiveProject, rightPanelOpen, rightPanelTab,
+    openContextPanel, closeRightPanel,
+  } = useAppStore()
   const feedRef = useRef<HTMLDivElement>(null)
 
   // Scroll to bottom whenever a new exchange is added
@@ -26,6 +30,7 @@ export default function App() {
         activeProjectId={activeProjectId}
         onCreateProject={() => createProject('Untitled Project', '')}
         onSelectProject={setActiveProject}
+        onOpenContext={openContextPanel}
       />
 
       <div style={centerStyle}>
@@ -50,7 +55,58 @@ export default function App() {
         </div>
       </div>
 
-      {rightPanelOpen && <CompositeBuilder />}
+      {rightPanelOpen && (
+        <RightPanel tab={rightPanelTab} onClose={closeRightPanel} onOpenContext={openContextPanel} />
+      )}
+    </div>
+  )
+}
+
+// ── Right panel (tabbed: Composite | Context) ─────────────
+
+function RightPanel({
+  tab,
+  onClose,
+  onOpenContext,
+}: {
+  tab: 'composite' | 'context'
+  onClose: () => void
+  onOpenContext: () => void
+}) {
+  const setTab = useAppStore((s) => s.openContextPanel)
+  const createComposite = useAppStore((s) => s.createComposite)
+  const activeCompositeId = useAppStore((s) => s.activeCompositeId)
+
+  return (
+    <div style={rightPanelWrapStyle}>
+      {/* Tab bar */}
+      <div style={tabBarStyle}>
+        <button
+          style={tabStyle(tab === 'composite')}
+          onClick={() => {
+            // Switch to composite tab — reuse openContextPanel pattern via store
+            useAppStore.setState({ rightPanelTab: 'composite' })
+          }}
+          disabled={!activeCompositeId}
+        >
+          Composite
+        </button>
+        <button
+          style={tabStyle(tab === 'context')}
+          onClick={onOpenContext}
+        >
+          Context
+        </button>
+        <div style={{ flex: 1 }} />
+        <button style={tabCloseStyle} onClick={onClose}>✕</button>
+      </div>
+
+      {/* Panel content */}
+      {tab === 'composite' ? (
+        <CompositeBuilder hideHeader />
+      ) : (
+        <MasterContext />
+      )}
     </div>
   )
 }
@@ -62,12 +118,16 @@ function Sidebar({
   activeProjectId,
   onCreateProject,
   onSelectProject,
+  onOpenContext,
 }: {
   projects: Project[]
   activeProjectId: string | null
   onCreateProject: () => void
   onSelectProject: (id: string) => void
+  onOpenContext: () => void
 }) {
+  const masterContext = useAppStore((s) => s.masterContext)
+
   return (
     <aside style={sidebarStyle}>
       <div style={sidebarHeaderStyle}>
@@ -87,6 +147,14 @@ function Sidebar({
         ))}
         <button onClick={onCreateProject} style={newProjectBtnStyle}>
           + New project
+        </button>
+      </div>
+
+      <div style={sidebarBottomStyle}>
+        <button onClick={onOpenContext} style={contextSidebarBtnStyle}>
+          {masterContext?.content.trim()
+            ? `Context v${masterContext.displayVersion}`
+            : 'Set context'}
         </button>
       </div>
     </aside>
@@ -207,6 +275,64 @@ const bottomBarStyle: React.CSSProperties = {
   bottom: 0,
   background: '#1a1a2e',
   zIndex: 10,
+}
+
+const rightPanelWrapStyle: React.CSSProperties = {
+  width: 320,
+  flexShrink: 0,
+  display: 'flex',
+  flexDirection: 'column',
+  height: '100vh',
+  background: '#12122a',
+  borderLeft: '1px solid #2a2a4a',
+}
+
+const tabBarStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  borderBottom: '1px solid #2a2a4a',
+  flexShrink: 0,
+  padding: '0 4px',
+}
+
+const tabStyle = (active: boolean): React.CSSProperties => ({
+  background: 'none',
+  border: 'none',
+  borderBottom: `2px solid ${active ? '#6366f1' : 'transparent'}`,
+  color: active ? '#a0a0f0' : '#4a4a6a',
+  fontSize: 12,
+  fontWeight: active ? 600 : 400,
+  padding: '10px 12px 8px',
+  cursor: 'pointer',
+  transition: 'color 150ms',
+})
+
+const tabCloseStyle: React.CSSProperties = {
+  background: 'none',
+  border: 'none',
+  color: '#4a4a6a',
+  cursor: 'pointer',
+  fontSize: 14,
+  padding: '4px 8px',
+  lineHeight: 1,
+}
+
+const sidebarBottomStyle: React.CSSProperties = {
+  padding: '8px',
+  borderTop: '1px solid #2a2a4a',
+  flexShrink: 0,
+}
+
+const contextSidebarBtnStyle: React.CSSProperties = {
+  width: '100%',
+  textAlign: 'left',
+  background: 'rgba(99,102,241,0.08)',
+  border: '1px solid rgba(99,102,241,0.2)',
+  borderRadius: 6,
+  color: '#7070c0',
+  padding: '6px 8px',
+  fontSize: 12,
+  cursor: 'pointer',
 }
 
 const errorBannerStyle: React.CSSProperties = {

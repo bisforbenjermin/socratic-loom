@@ -5,10 +5,12 @@ import type {
   CompositeNode,
   CompositeOutline,
   Exchange,
+  MasterContext,
   OutlineResponse,
   Project,
   TokenUsage,
 } from '@shared/types'
+import { sha256 } from './utils/hash'
 
 // ── Local types ────────────────────────────────────────────
 
@@ -46,9 +48,13 @@ interface AppState {
   selectedNodes: SelectedNode[]
   composites: CompositeOutline[]
   activeCompositeId: string | null
+  masterContext: MasterContext | null
+  pendingMergeContent: string | null
   rightPanelOpen: boolean
+  rightPanelTab: 'composite' | 'context'
   isLoading: boolean
   isSynthesizing: boolean
+  isMerging: boolean
   error: string | null
 
   // Actions
@@ -70,7 +76,17 @@ interface AppState {
   removeCompositeNode: (compositeId: string, nodeId: string) => void
   routeComposite: (compositeId: string, targetModel: string, additionalInstructions: string) => Promise<void>
   closeRightPanel: () => void
+
+  // Master context actions
+  openContextPanel: () => void
+  saveMasterContext: (content: string) => Promise<void>
+  stageMergeContent: (content: string) => void
+  mergeIntoContext: (instructions: string) => Promise<void>
+  clearPendingMerge: () => void
 }
+
+// Cheap model for context synthesis
+const MERGE_MODEL = 'anthropic/claude-haiku-4-5'
 
 export const useAppStore = create<AppState>()(
   persist(
@@ -84,9 +100,13 @@ export const useAppStore = create<AppState>()(
   selectedNodes: [],
   composites: [],
   activeCompositeId: null,
+  masterContext: null,
+  pendingMergeContent: null,
   rightPanelOpen: false,
+  rightPanelTab: 'composite',
   isLoading: false,
   isSynthesizing: false,
+  isMerging: false,
   error: null,
 
   // ── Project management ─────────────────────────────────
@@ -118,7 +138,13 @@ export const useAppStore = create<AppState>()(
   },
 
   setActiveProject: (projectId) => {
-    set({ activeProjectId: projectId, exchanges: [], selectedNodes: [], composites: [], activeCompositeId: null })
+    set({
+      activeProjectId: projectId,
+      exchanges: [],
+      selectedNodes: [],
+      composites: [],
+      activeCompositeId: null,
+    })
   },
 
   // ── Model selection ────────────────────────────────────
@@ -152,7 +178,7 @@ export const useAppStore = create<AppState>()(
       get().createProject('Untitled Project', '')
     }
 
-    const { selectedModel, activeSessionId } = get()
+    const { selectedModel, activeSessionId, masterContext } = get()
     const sessionId = activeSessionId!
     const traceId = crypto.randomUUID()
     const exchangeId = crypto.randomUUID()
@@ -160,10 +186,17 @@ export const useAppStore = create<AppState>()(
     set({ isLoading: true, error: null })
 
     try {
+      const body: Record<string, unknown> = { model: selectedModel, userPrompt: promptText }
+
+      // Inject master context as system prompt prefix when active
+      if (masterContext?.content.trim()) {
+        body.systemPrompt = `MASTER CONTEXT (always consider this when responding):\n\n${masterContext.content.trim()}`
+      }
+
       const res = await fetch('/api/prompt', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: selectedModel, userPrompt: promptText }),
+        body: JSON.stringify(body),
       })
 
       if (!res.ok) {
@@ -188,7 +221,7 @@ export const useAppStore = create<AppState>()(
         traceId,
         prompt: promptText,
         model: selectedModel,
-        masterContextHash: null,
+        masterContextHash: masterContext?.contentHash ?? null,
         outlineResponse: data.outlineResponse,
         tokenUsage,
         timestamp: now,
@@ -253,7 +286,6 @@ export const useAppStore = create<AppState>()(
     const compositeId = crypto.randomUUID()
     const projectId = state.activeProjectId ?? crypto.randomUUID()
 
-    // Build snapshot nodes — copy data at clip time, never store references
     const nodes: CompositeNode[] = selectedNodes.flatMap((sn, i) => {
       const exchange = state.exchanges.find((e) => e.outlineResponse.id === sn.outlineResponseId)
       if (!exchange) return []
@@ -284,6 +316,7 @@ export const useAppStore = create<AppState>()(
       composites: [...state.composites, composite],
       activeCompositeId: compositeId,
       rightPanelOpen: true,
+      rightPanelTab: 'composite',
       selectedNodes: [],
     }))
 
@@ -344,7 +377,6 @@ export const useAppStore = create<AppState>()(
     const sessionId = get().activeSessionId!
     const traceId = crypto.randomUUID()
 
-    // Build synthesis prompt from arranged nodes + annotations + instructions
     const nodeBlocks = composite.nodes
       .sort((a, b) => a.position - b.position)
       .map((n, i) => {
@@ -398,7 +430,7 @@ export const useAppStore = create<AppState>()(
         traceId,
         prompt: `[Composite synthesis — ${composite.nodes.length} nodes]`,
         model: targetModel,
-        masterContextHash: null,
+        masterContextHash: get().masterContext?.contentHash ?? null,
         outlineResponse: data.outlineResponse,
         tokenUsage,
         timestamp: now,
@@ -418,10 +450,84 @@ export const useAppStore = create<AppState>()(
   },
 
   closeRightPanel: () => set({ rightPanelOpen: false }),
+
+  // ── Master context actions ─────────────────────────────
+
+  openContextPanel: () => set({ rightPanelOpen: true, rightPanelTab: 'context' }),
+
+  saveMasterContext: async (content) => {
+    const state = get()
+    const now = new Date().toISOString()
+    const newHash = await sha256(content)
+
+    // Skip save if content unchanged
+    if (state.masterContext?.contentHash === newHash) return
+
+    const prev = state.masterContext
+    const newContext: MasterContext = {
+      id: prev?.id ?? crypto.randomUUID(),
+      projectId: state.activeProjectId ?? crypto.randomUUID(),
+      title: 'Master Context',
+      content,
+      contentHash: newHash,
+      displayVersion: (prev?.displayVersion ?? 0) + 1,
+      parentHash: prev?.contentHash ?? null,
+      lastUpdated: now,
+    }
+
+    // Update active project's masterContextHash
+    set((state) => ({
+      masterContext: newContext,
+      projects: state.projects.map((p) =>
+        p.id === state.activeProjectId ? { ...p, masterContextHash: newHash, updatedAt: now } : p,
+      ),
+    }))
+  },
+
+  stageMergeContent: (content) => {
+    set({ pendingMergeContent: content, rightPanelOpen: true, rightPanelTab: 'context' })
+  },
+
+  mergeIntoContext: async (instructions) => {
+    const state = get()
+    const { masterContext, pendingMergeContent } = state
+    if (!pendingMergeContent) return
+
+    set({ isMerging: true })
+
+    const currentContent = masterContext?.content.trim() ?? ''
+    const mergePrompt = instructions.trim()
+      ? `${instructions.trim()}\n\nCurrent context:\n${currentContent}\n\nNew content to integrate:\n${pendingMergeContent}`
+      : `You are merging new content into an existing working context document. Produce a single, coherent updated context that incorporates the new content. Keep it concise and well-structured.\n\nCurrent context:\n${currentContent || '(empty)'}\n\nNew content to integrate:\n${pendingMergeContent}`
+
+    try {
+      const res = await fetch('/api/prompt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: MERGE_MODEL, userPrompt: mergePrompt }),
+      })
+
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+
+      const data = (await res.json()) as PromptApiResponse
+
+      // Use rawResponse as the merged content — it's the model's natural synthesis
+      const merged = data.outlineResponse.rawResponse.trim()
+      await get().saveMasterContext(merged)
+      set({ pendingMergeContent: null, isMerging: false })
+    } catch (err) {
+      set({
+        isMerging: false,
+        error: err instanceof Error ? err.message : 'Merge failed',
+      })
+    }
+  },
+
+  clearPendingMerge: () => set({ pendingMergeContent: null }),
     }),
     {
       name: 'socratic-loom-store',
-      version: 1,
+      version: 2,
       partialize: (state) => ({
         projects: state.projects,
         activeProjectId: state.activeProjectId,
@@ -431,6 +537,7 @@ export const useAppStore = create<AppState>()(
         selectedNodes: state.selectedNodes,
         composites: state.composites,
         activeCompositeId: state.activeCompositeId,
+        masterContext: state.masterContext,
       }),
     },
   ),
