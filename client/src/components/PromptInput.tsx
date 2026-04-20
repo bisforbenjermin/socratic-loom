@@ -6,7 +6,7 @@ const MAX_LINES = 4
 
 export function PromptInput() {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const { availableModels, selectedModel, setSelectedModel, sendPrompt, isLoading, loadModels, masterContext, openContextPanel } =
+  const { availableModels, selectedModel, setSelectedModel, sendPrompt, isLoading, loadModels, masterContext, openContextPanel, throttleEnabled, toggleThrottle } =
     useAppStore()
 
   useEffect(() => {
@@ -83,14 +83,21 @@ export function PromptInput() {
       </div>
 
       <div style={hintRowStyle}>
-        <p style={hintStyle}>⌘↩ send · model changes take effect on next prompt</p>
+        <p style={hintStyle}>⌘↩ send</p>
+        <button
+          style={throttleBadgeStyle(throttleEnabled)}
+          onClick={toggleThrottle}
+          title={throttleEnabled ? 'Throttle ON — outline only, expand on demand' : 'Throttle OFF — full response'}
+        >
+          {throttleEnabled ? '⚡ Throttle ON' : '⚡ Throttle OFF'}
+        </button>
         {masterContext?.content.trim() ? (
           <button style={contextBadgeStyle} onClick={openContextPanel} title="View master context">
-            Context v{masterContext.displayVersion} attached
+            Context v{masterContext.displayVersion}
           </button>
         ) : (
           <button style={contextEmptyStyle} onClick={openContextPanel} title="Set master context">
-            + Add context
+            + Context
           </button>
         )}
       </div>
@@ -197,3 +204,16 @@ const contextEmptyStyle: React.CSSProperties = {
   cursor: 'pointer',
   padding: 0,
 }
+
+const throttleBadgeStyle = (on: boolean): React.CSSProperties => ({
+  background: on ? 'rgba(234,179,8,0.12)' : 'transparent',
+  border: `1px solid ${on ? 'rgba(234,179,8,0.3)' : '#2a2a4a'}`,
+  borderRadius: 20,
+  color: on ? '#ca9a06' : '#4a4a6a',
+  fontSize: 10,
+  fontWeight: 600,
+  padding: '2px 8px',
+  cursor: 'pointer',
+  letterSpacing: '0.2px',
+  transition: 'all 150ms',
+})

@@ -8,7 +8,7 @@ import { FileStorageService } from './storage.js'
 import { EventLogger } from './eventLogger.js'
 import { ModelRegistry } from './adapters/registry.js'
 import { extractOutline } from './outline/extractor.js'
-import { PHASE1_SYSTEM_PREFIX } from './outline/prompts.js'
+import { PHASE1_SYSTEM_PREFIX, PHASE1_THROTTLE_PREFIX, buildExpansionPrompt } from './outline/prompts.js'
 import type { TokenUsage } from '@shared/types'
 
 // ── Bootstrap ─────────────────────────────────────────────
@@ -41,14 +41,14 @@ app.get('/api/models', (c) => {
 })
 
 app.post('/api/prompt', async (c) => {
-  let body: { model?: string; systemPrompt?: string; userPrompt?: string; stream?: boolean }
+  let body: { model?: string; systemPrompt?: string; userPrompt?: string; stream?: boolean; throttle?: boolean }
   try {
     body = await c.req.json()
   } catch {
     return c.json({ error: 'Invalid JSON body' }, 400)
   }
 
-  const { model: modelId, systemPrompt = '', userPrompt, stream = false } = body
+  const { model: modelId, systemPrompt = '', userPrompt, stream = false, throttle = false } = body
 
   if (!modelId) return c.json({ error: 'Missing required field: model' }, 400)
   if (!userPrompt) return c.json({ error: 'Missing required field: userPrompt' }, 400)
@@ -59,7 +59,8 @@ app.post('/api/prompt', async (c) => {
   }
 
   const promptId = randomUUID()
-  const effectiveSystemPrompt = PHASE1_SYSTEM_PREFIX + systemPrompt
+  const phase1Prefix = throttle ? PHASE1_THROTTLE_PREFIX : PHASE1_SYSTEM_PREFIX
+  const effectiveSystemPrompt = phase1Prefix + systemPrompt
 
   let result
   try {
@@ -129,6 +130,47 @@ app.post('/api/extract', async (c) => {
   const outlineResponse = await extractOutline(text, modelId, promptId ?? randomUUID())
   outlineResponse.status = 'partial'
   return c.json({ outlineResponse })
+})
+
+// Expand a single throttled node — fetches full prose for one section
+app.post('/api/expand', async (c) => {
+  let body: { model?: string; nodeTitle?: string; nodeSummary?: string; originalPrompt?: string }
+  try {
+    body = await c.req.json()
+  } catch {
+    return c.json({ error: 'Invalid JSON body' }, 400)
+  }
+
+  const { model: modelId, nodeTitle, nodeSummary = '', originalPrompt = '' } = body
+  if (!modelId || !nodeTitle) return c.json({ error: 'Missing model or nodeTitle' }, 400)
+
+  const adapter = ModelRegistry.get(modelId)
+  if (!adapter) return c.json({ error: `Unknown model: ${modelId}` }, 400)
+
+  const expansionPrompt = buildExpansionPrompt(nodeTitle, nodeSummary, originalPrompt)
+
+  let result
+  try {
+    result = await adapter.sendPrompt({ systemPrompt: '', userPrompt: expansionPrompt, stream: false })
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Provider error'
+    return c.json({ error: message }, 502)
+  }
+
+  const tokenUsage: TokenUsage = result.usage
+    ? {
+        promptTokens: result.usage.promptTokens,
+        completionTokens: result.usage.completionTokens,
+        model: modelId,
+        estimatedCost:
+          (result.usage.promptTokens * adapter.inputCostPerMillion +
+            result.usage.completionTokens * adapter.outputCostPerMillion) /
+          1_000_000,
+        timestamp: new Date().toISOString(),
+      }
+    : { promptTokens: 0, completionTokens: 0, model: modelId, estimatedCost: 0, timestamp: new Date().toISOString() }
+
+  return c.json({ fullText: result.text, tokenUsage })
 })
 
 // ── Start ─────────────────────────────────────────────────

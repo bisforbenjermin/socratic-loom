@@ -11,6 +11,33 @@ export const PHASE1_SYSTEM_PREFIX = `Structure your response using clear section
 `;
 
 /**
+ * Phase 1 throttle variant — tells the model to produce outline structure only.
+ * Each section gets a title + ONE sentence of summary. No prose body.
+ * Cheap, fast — the user decides which sections to expand.
+ */
+export const PHASE1_THROTTLE_PREFIX = `Respond with a structured OUTLINE ONLY. For each section or key point:
+- Write a specific, insight-dense heading (not a generic label — e.g. "Incumbents can clone core features in 2 weeks" not "Competition")
+- Follow with exactly ONE sentence summarising the key insight for that section
+- Use ## for top-level sections and ### for subsections
+- Do NOT write full prose. Every section must be heading + one sentence only.
+
+`;
+
+/**
+ * Node expansion prompt — sent to the primary model to expand a single throttled node.
+ */
+export function buildExpansionPrompt(nodeTitle: string, nodeSummary: string, originalPrompt: string): string {
+  return `You are expanding a single section of a structured outline.
+
+Original question: ${originalPrompt}
+
+Section to expand: "${nodeTitle}"
+Summary: ${nodeSummary}
+
+Write the full, detailed prose for this section only. Be thorough and substantive. Do not repeat the heading — start directly with the content.`;
+}
+
+/**
  * Phase 2 — system prompt for the cheap extraction model.
  * The extraction model's only job is to parse structure, not to think.
  */

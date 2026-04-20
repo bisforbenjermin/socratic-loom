@@ -78,6 +78,16 @@ export function ExchangeCard({
   const numbering = buildNumbering(nodes)
   const stageMergeContent = useAppStore((s) => s.stageMergeContent)
   const rewindToExchange = useAppStore((s) => s.rewindToExchange)
+  const expandAllNodes = useAppStore((s) => s.expandAllNodes)
+  const nodeExpanding = useAppStore((s) => s.nodeExpanding)
+  const nodeExpansions = useAppStore((s) => s.nodeExpansions)
+  const throttleEnabled = useAppStore((s) => s.throttleEnabled)
+
+  const isAnyExpanding = nodes.some((n) => nodeExpanding[n.id])
+  const expandedCount = nodes.filter((n) => nodeExpansions[n.id]).length
+  const outlineTokens = exchange.tokenUsage
+    ? exchange.tokenUsage.promptTokens + exchange.tokenUsage.completionTokens
+    : 0
 
   const [hovered, setHovered] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -120,6 +130,16 @@ export function ExchangeCard({
           {modelLabel}
         </span>
         <span style={promptTextStyle}>{exchange.prompt}</span>
+        {throttleEnabled && nodes.length > 0 && (
+          <button
+            style={expandAllBtnStyle(isAnyExpanding)}
+            onClick={() => expandAllNodes(exchange.id)}
+            disabled={isAnyExpanding}
+            title="Expand all nodes"
+          >
+            {isAnyExpanding ? 'Expanding…' : expandedCount > 0 ? `Expand All (${expandedCount}/${nodes.length})` : 'Expand All'}
+          </button>
+        )}
         <button style={mergeButtonStyle} onClick={handleMerge} title="Merge into master context">
           Merge →
         </button>
@@ -159,6 +179,7 @@ export function ExchangeCard({
             numbering={numbering}
             outlineResponseId={exchange.outlineResponse.id}
             depth={0}
+            originalPrompt={exchange.prompt}
           />
         ))}
       </div>
@@ -167,7 +188,8 @@ export function ExchangeCard({
         {exchange.tokenUsage.estimatedCost > 0 && (
           <span style={metaStyle}>
             ${exchange.tokenUsage.estimatedCost.toFixed(4)} ·{' '}
-            {exchange.tokenUsage.promptTokens + exchange.tokenUsage.completionTokens} tokens
+            {throttleEnabled ? `Outline: ${outlineTokens} tokens` : `${outlineTokens} tokens`}
+            {expandedCount > 0 && ` · ${expandedCount} section${expandedCount !== 1 ? 's' : ''} expanded`}
           </span>
         )}
         <span style={metaStyle}>{nodes.length} node{nodes.length !== 1 ? 's' : ''}</span>
@@ -184,6 +206,7 @@ interface NodeRowProps {
   numbering: Map<string, string>
   outlineResponseId: string
   depth: number
+  originalPrompt?: string
 }
 
 const NodeRow = memo(function NodeRow({
@@ -192,6 +215,7 @@ const NodeRow = memo(function NodeRow({
   numbering,
   outlineResponseId,
   depth,
+  originalPrompt,
 }: NodeRowProps) {
   const [open, setOpen] = useState(false)
   const [hovered, setHovered] = useState(false)
@@ -204,19 +228,31 @@ const NodeRow = memo(function NodeRow({
   )
   const selectNode = useAppStore((s) => s.selectNode)
   const deselectNode = useAppStore((s) => s.deselectNode)
+  const expandNode = useAppStore((s) => s.expandNode)
+  const expandedText = useAppStore((s) => s.nodeExpansions[node.id])
+  const isExpanding = useAppStore((s) => !!s.nodeExpanding[node.id])
 
   const children = allNodes
     .filter((n) => n.parentId === node.id)
     .sort((a, b) => a.position - b.position)
   const hasChildren = children.length > 0
-  const hasFullText = node.fullText.trim().length > 0 && node.fullText.trim() !== node.title.trim()
+  const displayText = expandedText ?? node.fullText
+  const hasFullText = displayText.trim().length > 0 && displayText.trim() !== node.title.trim()
   const expandable = hasChildren || hasFullText
   const num = numbering.get(node.id) ?? ''
+
+  // Node is throttled (summary only) if fullText is short and no expansion yet
+  const isThrottled = !expandedText && node.fullText.trim().length < 200 && !hasChildren
 
   function handleCheckClick(e: React.MouseEvent) {
     e.stopPropagation()
     if (isSelected) deselectNode(outlineResponseId, node.id)
     else selectNode(outlineResponseId, node.id)
+  }
+
+  function handleExpand(e: React.MouseEvent) {
+    e.stopPropagation()
+    expandNode(node.id, node.title, node.fullText, originalPrompt ?? '', node.sourceModel)
   }
 
   return (
@@ -251,11 +287,23 @@ const NodeRow = memo(function NodeRow({
           <span style={nodeTitleStyle}>{node.title}</span>
           {!open && hasFullText && (
             <span style={previewStyle}>
-              {node.fullText.trim().slice(0, 90).replace(/\n/g, ' ')}
-              {node.fullText.trim().length > 90 ? '…' : ''}
+              {displayText.trim().slice(0, 90).replace(/\n/g, ' ')}
+              {displayText.trim().length > 90 ? '…' : ''}
             </span>
           )}
         </span>
+
+        {/* Expand button for throttled nodes */}
+        {isThrottled && (hovered || isExpanding) && (
+          <button
+            style={expandNodeBtnStyle(isExpanding)}
+            onClick={handleExpand}
+            disabled={isExpanding}
+            title="Expand this section"
+          >
+            {isExpanding ? '…' : '+ Expand'}
+          </button>
+        )}
 
         {/* Source model color pill */}
         <span
@@ -272,7 +320,7 @@ const NodeRow = memo(function NodeRow({
       {open && (
         <div>
           {hasFullText && (
-            <div style={fullTextStyle(depth)}>{node.fullText}</div>
+            <div style={fullTextStyle(depth)}>{displayText}</div>
           )}
           {hasChildren && (
             <div style={childrenGutterStyle(depth)}>
@@ -284,6 +332,7 @@ const NodeRow = memo(function NodeRow({
                   numbering={numbering}
                   outlineResponseId={outlineResponseId}
                   depth={depth + 1}
+                  originalPrompt={originalPrompt}
                 />
               ))}
             </div>
@@ -605,3 +654,30 @@ const clearButtonStyle: React.CSSProperties = {
   padding: '5px 12px',
   cursor: 'pointer',
 }
+
+const expandNodeBtnStyle = (loading: boolean): React.CSSProperties => ({
+  background: loading ? 'transparent' : 'rgba(99,102,241,0.1)',
+  border: '1px solid rgba(99,102,241,0.25)',
+  borderRadius: 4,
+  color: loading ? '#4a4a6a' : '#8080d0',
+  fontSize: 10,
+  fontWeight: 600,
+  padding: '1px 7px',
+  cursor: loading ? 'default' : 'pointer',
+  flexShrink: 0,
+  letterSpacing: '0.2px',
+  transition: 'all 150ms',
+})
+
+const expandAllBtnStyle = (loading: boolean): React.CSSProperties => ({
+  background: loading ? 'transparent' : 'rgba(99,102,241,0.08)',
+  border: '1px solid rgba(99,102,241,0.2)',
+  borderRadius: 5,
+  color: loading ? '#4a4a6a' : '#7070c0',
+  fontSize: 10,
+  fontWeight: 600,
+  padding: '2px 8px',
+  cursor: loading ? 'default' : 'pointer',
+  flexShrink: 0,
+  letterSpacing: '0.2px',
+})

@@ -65,6 +65,11 @@ interface AppState {
   rightPanelOpen: boolean
   rightPanelTab: 'composite' | 'context'
   streamingExchange: StreamingExchange | null
+  throttleEnabled: boolean
+  // nodeId → expanded fullText (populated on demand when throttle is on)
+  nodeExpansions: Record<string, string>
+  // nodeId → true while fetching expansion
+  nodeExpanding: Record<string, boolean>
   isLoading: boolean
   isSynthesizing: boolean
   isMerging: boolean
@@ -76,6 +81,9 @@ interface AppState {
   setSelectedModel: (modelId: string) => void
   sendPrompt: (promptText: string) => Promise<void>
   stopStreaming: () => Promise<void>
+  toggleThrottle: () => void
+  expandNode: (nodeId: string, nodeTitle: string, nodeSummary: string, originalPrompt: string, model: string) => Promise<void>
+  expandAllNodes: (exchangeId: string) => Promise<void>
   selectNode: (outlineResponseId: string, nodeId: string) => void
   deselectNode: (outlineResponseId: string, nodeId: string) => void
   clearSelection: () => void
@@ -119,6 +127,9 @@ export const useAppStore = create<AppState>()(
   rightPanelOpen: false,
   rightPanelTab: 'composite',
   streamingExchange: null,
+  throttleEnabled: true,
+  nodeExpansions: {},
+  nodeExpanding: {},
   isLoading: false,
   isSynthesizing: false,
   isMerging: false,
@@ -216,6 +227,7 @@ export const useAppStore = create<AppState>()(
       model: selectedModel,
       userPrompt: promptText,
       stream: true,
+      throttle: get().throttleEnabled,
     }
     if (masterContext?.content.trim()) {
       body.systemPrompt = `MASTER CONTEXT (always consider this when responding):\n\n${masterContext.content.trim()}`
@@ -372,6 +384,44 @@ export const useAppStore = create<AppState>()(
   },
 
   dismissError: () => set({ error: null }),
+
+  // ── Throttle actions ───────────────────────────────────
+
+  toggleThrottle: () => set((s) => ({ throttleEnabled: !s.throttleEnabled })),
+
+  expandNode: async (nodeId, nodeTitle, nodeSummary, originalPrompt, model) => {
+    if (get().nodeExpansions[nodeId] || get().nodeExpanding[nodeId]) return
+    set((s) => ({ nodeExpanding: { ...s.nodeExpanding, [nodeId]: true } }))
+    try {
+      const res = await fetch('/api/expand', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model, nodeTitle, nodeSummary, originalPrompt }),
+      })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const data = (await res.json()) as { fullText: string }
+      set((s) => ({
+        nodeExpansions: { ...s.nodeExpansions, [nodeId]: data.fullText },
+        nodeExpanding: { ...s.nodeExpanding, [nodeId]: false },
+      }))
+    } catch {
+      set((s) => ({ nodeExpanding: { ...s.nodeExpanding, [nodeId]: false } }))
+    }
+  },
+
+  expandAllNodes: async (exchangeId) => {
+    const state = get()
+    const exchange = state.exchanges.find((e) => e.id === exchangeId)
+    if (!exchange) return
+    const { nodes } = exchange.outlineResponse
+    const { model, prompt } = exchange
+    // Fire all unexpanded nodes in parallel
+    await Promise.all(
+      nodes
+        .filter((n) => !state.nodeExpansions[n.id] && !state.nodeExpanding[n.id])
+        .map((n) => get().expandNode(n.id, n.title, n.fullText, prompt, model)),
+    )
+  },
 
   // ── Composite actions ──────────────────────────────────
 
@@ -635,6 +685,7 @@ export const useAppStore = create<AppState>()(
         composites: state.composites,
         activeCompositeId: state.activeCompositeId,
         masterContext: state.masterContext,
+        throttleEnabled: state.throttleEnabled,
       }),
     },
   ),
