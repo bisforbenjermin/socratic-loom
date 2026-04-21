@@ -1,7 +1,7 @@
 # HANDOFF.md — Socratic Loom Sprint Context
-**Last updated:** Day 5 complete — Streaming, Rewind, Session Timeline, Throttle Gate
+**Last updated:** Day 6 complete — Sidebar Queries + Advisor Sentinels
 **Updated by:** Claude Code
-**Sprint day:** 5 of 7 — COMPLETE
+**Sprint day:** 6 of 7 — COMPLETE
 
 ---
 
@@ -53,9 +53,16 @@ The Socratic Loom is a cross-model AI working session manager. Core workflow: us
 - [x] Expand All button on ExchangeCard
 - [x] /api/expand endpoint + expandNode/expandAllNodes store actions
 - [x] Token cost display: "Outline: X tokens · N sections expanded"
-- [ ] Sidebar queries
-- [ ] Advisor sentinels
-- [ ] Integration tested
+- [x] SidebarQuery component — node-anchored chat, isolated context, Copy + → Context on replies
+- [x] AdvisorPanel component — toggle/remove/create advisors, expandable constraints
+- [x] Two default advisors: Strategic Alignment + Assumption Detector
+- [x] Query (?) button on every NodeRow, Advise (⚑) button on ExchangeCard
+- [x] Parallel advisor evaluation (Promise.all), alert banner with severity dots
+- [x] /api/query + /api/advise backend endpoints
+- [x] Right panel: 4 tabs (Composite | Context | Query | Advisors)
+- [ ] Integration tested (Day 7)
+- [ ] Polish: empty states, keyboard shortcuts, error handling, responsive
+- [ ] README.md
 
 ### Active file manifest
 ```
@@ -97,6 +104,8 @@ client/
       MasterContext.tsx     — editable textarea, debounce save, SHA-256 versioning, pending merge + AI synthesis
       StreamingCard.tsx     — progress bar, live text preview (last 400 chars), blinking cursor, Stop button
       SessionTimeline.tsx   — thin 20px strip left of feed, one dot per exchange, click → scrollIntoView
+      SidebarQuery.tsx      — node-anchored chat panel, isolated context, Copy + → Context actions on replies
+      AdvisorPanel.tsx      — advisor management: toggle/remove/create, expandable constraint lists
 
 scripts/
   test-outline.ts           — CLI test harness: send prompt, print tree, report extraction rate
@@ -141,11 +150,12 @@ DECISION-010: Omit system param when empty in Anthropic adapter — REASON: Anth
 
 ## What to build next
 
-**Immediate next task:** Day 6 — Sidebar Queries + Advisor Sentinels
+**Immediate next task:** Day 7 — Polish + Integration Testing
 
-**Day 6 goals:**
-1. Sidebar query system — "Query" icon on each outline node → right panel chat anchored to that node's content. Isolated context (no session history). Cheap model default. "Copy to clipboard" and "Add to master context" on responses.
-2. Advisor sentinel framework — Advisor type in store, management UI, parallel evaluation (Promise.all) after each outline. Alert dots on nodes (blue/amber/red). "Investigate" opens pre-populated sidebar query. Pre-built advisors: "Strategic Alignment" + "Assumption Detector".
+**Day 7 goals:**
+1. Integration test matrix — run every feature end-to-end: core loop, rewind, throttle, sidebar query, advisors, event log
+2. Polish — empty states, keyboard shortcuts (⌘K, ⌘/, Esc), loading indicators, error handling with retry, responsive at 1024px+
+3. README.md
 
 ---
 
@@ -182,7 +192,7 @@ Key architectural rules:
 - Two-phase outline extraction: target model responds naturally, cheap model (Haiku/4o-mini) extracts OutlineNode[] via JSON mode
 - server/src/env.ts must be the first import in index.ts (loads .env from project root)
 
-Days 1-5 complete: types, storage, event logger, model adapters, outline extractor, Hono routes, Zustand store, three-panel layout, PromptInput, OutlineView, CompositeBuilder (dnd-kit), MasterContext (SHA-256 versioning, AI merge, context injection), SSE streaming with Stop button, conversation rewind with SessionTimeline, outline throttle gate with per-node and bulk expansion — full cross-model loop working end-to-end.
+Days 1-6 complete: types, storage, event logger, model adapters, outline extractor, Hono routes, Zustand store, three-panel layout, PromptInput, OutlineView, CompositeBuilder (dnd-kit), MasterContext (SHA-256 versioning, AI merge, context injection), SSE streaming with Stop button, conversation rewind with SessionTimeline, outline throttle gate with per-node and bulk expansion, sidebar node queries, advisor sentinels with alert UI — full prototype feature-complete, Day 7 is polish and testing.
 
 Current task: [DESCRIBE WHAT YOU'RE BUILDING TODAY]
 ```

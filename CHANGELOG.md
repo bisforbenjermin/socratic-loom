@@ -140,14 +140,19 @@ Core loop working end-to-end: prompt Claude → prompt GPT (switch model) → se
 ## Day 6 — Sidebar Queries + Advisors (Saturday)
 
 ### Shipped
-- [ ] Sidebar queries anchored to nodes
-- [ ] Isolated query context (no session bleed)
-- [ ] Advisor sentinel framework
-- [ ] Two example advisors working
-- [ ] Alert indicators on outline nodes
-- [ ] "Investigate" flow from alert to sidebar query
+- [x] `/api/query` backend endpoint: node-anchored query, system prompt scoped to node title + full text, isolated per call (no session history bleed)
+- [x] `/api/advise` backend endpoint: runs advisor constraints against outline text, returns JSON alert array with severity levels
+- [x] `SidebarQuery.tsx` component: chat UI in right panel anchored to specific node, user/assistant bubble layout, Copy and "→ Context" action on every assistant reply
+- [x] `AdvisorPanel.tsx` component: list view with toggle (active/inactive), remove, expand constraints; create form for custom advisors
+- [x] Two default advisors pre-loaded: "Strategic Alignment" (drift/scope creep detection) + "Assumption Detector" (unvalidated premises)
+- [x] `?` query button on every NodeRow (appears on hover) → opens SidebarQuery in right panel
+- [x] `⚑ Advise` button on ExchangeCard header (appears on hover, only when active advisors exist) → evaluates outline with all active advisors in parallel (Promise.all)
+- [x] Alert banner on ExchangeCard: severity dots (info=blue, warning=amber, critical=red), advisor attribution, "Dismiss all" action
+- [x] Right panel extended to 4 tabs: Composite | Context | Query | Advisors
+- [x] Advisor state persisted in Zustand; alerts are session-only (cleared on rewind/dismiss)
 
 ### Notes
+Advisor evaluation fires all active advisors in parallel. Alert parsing uses regex to extract JSON array from model response — gracefully returns empty alerts on parse failure. SidebarQuery uses selected model from store (user can switch models before querying). "→ Context" on a query reply stages it for AI merge, consistent with the Merge → flow on ExchangeCards.
 
 ---
 
