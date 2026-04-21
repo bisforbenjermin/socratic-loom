@@ -111,4 +111,18 @@ Record every non-obvious technical or design choice here. Future-you and future-
 **Alternatives considered:** Single-tier throttle as specced (loses the middle ground), skipping Phase 2 in throttle mode (inconsistent schema, fragile).
 **Consequences:** Three prompt variants needed for Day 5: full, outline-only, outline+summary. Throttle UI needs a three-state toggle, not a binary.
 
-<!-- Add new decisions below this line -->
+### DECISION-012: Sidebar query uses selected model, not a hardcoded cheap model
+**Day:** 6
+**Context:** Sidebar queries are short, focused questions anchored to a node — cheap model seems natural. But the user may want GPT-4o or Claude Sonnet's reasoning on a specific node, especially for nuanced follow-ups.
+**Decision:** SidebarQuery sends whatever model is currently selected in the PromptInput dropdown, not a hardcoded Haiku default.
+**Reasoning:** The user already controls model selection globally. Overriding it silently for queries would be surprising and limits power-user workflows. Cost is low regardless — queries are short.
+**Alternatives considered:** Hardcoded Haiku (cheaper but opinionated), separate model dropdown in query panel (too much UI for a secondary feature).
+**Consequences:** Query cost varies with selected model. If user forgets they have Sonnet selected, queries are more expensive than expected.
+
+### DECISION-013: Advisor alert parsing uses regex fallback, not structured output mode
+**Day:** 6
+**Context:** The /api/advise endpoint asks the advisor model to output a JSON array. We could use the Vercel AI SDK's structured output / JSON mode to guarantee valid JSON.
+**Decision:** Use regex (`/\[[\s\S]*\]/`) to extract the JSON array from the model's free-text response, with silent fallback to empty alerts on parse failure.
+**Reasoning:** The ModelAdapter interface wraps generateText — wiring JSON mode would require a schema-aware adapter method that doesn't exist yet. Regex extraction is the same pattern used in Phase 2 outline extraction and has proven reliable. Graceful degradation (empty alerts) is acceptable — a missed alert is better than a crash.
+**Alternatives considered:** Add jsonMode to ModelAdapter (cleanest, but scope creep on Day 6), crash on parse failure (unacceptable UX).
+**Consequences:** Occasional missed alerts if the model wraps JSON in unexpected formatting. Acceptable at prototype stage.
