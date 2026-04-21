@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { SCHEMA_VERSION } from '@shared/types'
 import type {
+  Advisor,
   CompositeNode,
   CompositeOutline,
   Exchange,
@@ -25,6 +26,28 @@ export interface ModelInfo {
 export interface SelectedNode {
   outlineResponseId: string
   nodeId: string
+}
+
+export interface SidebarQueryMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+export interface SidebarQuerySession {
+  nodeId: string
+  nodeTitle: string
+  nodeFullText: string
+  outlineResponseId: string
+  messages: SidebarQueryMessage[]
+  isLoading: boolean
+}
+
+export interface AdvisorAlert {
+  outlineResponseId: string
+  severity: 'info' | 'warning' | 'critical'
+  message: string
+  advisorId: string
+  advisorName: string
 }
 
 // ── API response shapes ────────────────────────────────────
@@ -63,7 +86,7 @@ interface AppState {
   masterContext: MasterContext | null
   pendingMergeContent: string | null
   rightPanelOpen: boolean
-  rightPanelTab: 'composite' | 'context'
+  rightPanelTab: 'composite' | 'context' | 'query' | 'advisors'
   streamingExchange: StreamingExchange | null
   throttleEnabled: boolean
   // nodeId → expanded fullText (populated on demand when throttle is on)
@@ -74,6 +97,14 @@ interface AppState {
   isSynthesizing: boolean
   isMerging: boolean
   error: string | null
+
+  // Sidebar query
+  sidebarQuery: SidebarQuerySession | null
+
+  // Advisors
+  advisors: Advisor[]
+  advisorAlerts: AdvisorAlert[]
+  advisorEvaluating: boolean
 
   // Actions
   createProject: (name: string, description: string) => Project
@@ -105,10 +136,55 @@ interface AppState {
   stageMergeContent: (content: string) => void
   mergeIntoContext: (instructions: string) => Promise<void>
   clearPendingMerge: () => void
+
+  // Sidebar query actions
+  openSidebarQuery: (nodeId: string, nodeTitle: string, nodeFullText: string, outlineResponseId: string) => void
+  closeSidebarQuery: () => void
+  sendSidebarQuery: (query: string, model: string) => Promise<void>
+
+  // Advisor actions
+  addAdvisor: (advisor: Omit<Advisor, 'id'>) => Advisor
+  updateAdvisor: (id: string, updates: Partial<Advisor>) => void
+  removeAdvisor: (id: string) => void
+  toggleAdvisor: (id: string) => void
+  evaluateOutline: (outlineResponseId: string) => Promise<void>
+  dismissAdvisorAlerts: (outlineResponseId: string) => void
 }
 
-// Cheap model for context synthesis
+// Cheap model for context synthesis and advisor evaluation
 const MERGE_MODEL = 'anthropic/claude-haiku-4-5'
+const ADVISOR_MODEL = 'anthropic/claude-haiku-4-5'
+
+const DEFAULT_ADVISORS: Advisor[] = [
+  {
+    id: 'advisor-strategic-alignment',
+    name: 'Strategic Alignment',
+    description: 'Flags responses that drift from your stated goals or introduce scope creep',
+    systemPrompt: 'You are a strategic alignment advisor. You evaluate AI responses for alignment with the user\'s goals and flag drift, scope creep, or contradictions.',
+    constraints: [
+      'Does the response stay focused on the user\'s apparent goal, or does it introduce unrelated scope?',
+      'Are there recommendations that contradict earlier established constraints?',
+      'Does the response make assumptions about goals that were never stated?',
+    ],
+    sensitivity: 'medium',
+    model: ADVISOR_MODEL,
+    isActive: true,
+  },
+  {
+    id: 'advisor-assumption-detector',
+    name: 'Assumption Detector',
+    description: 'Surfaces hidden assumptions and unvalidated premises in AI responses',
+    systemPrompt: 'You are an assumption detector. You identify hidden assumptions, unvalidated premises, and assertions presented as facts without evidence.',
+    constraints: [
+      'Are there factual assertions made without evidence or qualification?',
+      'Does the response assume market conditions, user behaviour, or technical constraints without stating them explicitly?',
+      'Are there "this will work" statements where success is actually uncertain?',
+    ],
+    sensitivity: 'medium',
+    model: ADVISOR_MODEL,
+    isActive: true,
+  },
+]
 
 export const useAppStore = create<AppState>()(
   persist(
@@ -134,6 +210,10 @@ export const useAppStore = create<AppState>()(
   isSynthesizing: false,
   isMerging: false,
   error: null,
+  sidebarQuery: null,
+  advisors: DEFAULT_ADVISORS,
+  advisorAlerts: [],
+  advisorEvaluating: false,
 
   // ── Project management ─────────────────────────────────
 
@@ -671,6 +751,149 @@ export const useAppStore = create<AppState>()(
   },
 
   clearPendingMerge: () => set({ pendingMergeContent: null }),
+
+  // ── Sidebar query actions ──────────────────────────────
+
+  openSidebarQuery: (nodeId, nodeTitle, nodeFullText, outlineResponseId) => {
+    set({
+      sidebarQuery: { nodeId, nodeTitle, nodeFullText, outlineResponseId, messages: [], isLoading: false },
+      rightPanelOpen: true,
+      rightPanelTab: 'query',
+    })
+  },
+
+  closeSidebarQuery: () => {
+    set((s) => ({
+      sidebarQuery: null,
+      rightPanelOpen: s.rightPanelTab === 'query' ? false : s.rightPanelOpen,
+    }))
+  },
+
+  sendSidebarQuery: async (query, model) => {
+    const { sidebarQuery } = get()
+    if (!sidebarQuery || sidebarQuery.isLoading) return
+
+    const userMsg: SidebarQueryMessage = { role: 'user', content: query }
+    set((s) => ({
+      sidebarQuery: s.sidebarQuery
+        ? { ...s.sidebarQuery, messages: [...s.sidebarQuery.messages, userMsg], isLoading: true }
+        : s.sidebarQuery,
+    }))
+
+    try {
+      const res = await fetch('/api/query', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model,
+          nodeTitle: sidebarQuery.nodeTitle,
+          nodeFullText: sidebarQuery.nodeFullText,
+          query,
+        }),
+      })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const data = (await res.json()) as { responseText: string }
+      const assistantMsg: SidebarQueryMessage = { role: 'assistant', content: data.responseText }
+      set((s) => ({
+        sidebarQuery: s.sidebarQuery
+          ? { ...s.sidebarQuery, messages: [...s.sidebarQuery.messages, assistantMsg], isLoading: false }
+          : s.sidebarQuery,
+      }))
+    } catch (err) {
+      const errMsg: SidebarQueryMessage = {
+        role: 'assistant',
+        content: `Error: ${err instanceof Error ? err.message : 'Unknown error'}`,
+      }
+      set((s) => ({
+        sidebarQuery: s.sidebarQuery
+          ? { ...s.sidebarQuery, messages: [...s.sidebarQuery.messages, errMsg], isLoading: false }
+          : s.sidebarQuery,
+      }))
+    }
+  },
+
+  // ── Advisor actions ────────────────────────────────────
+
+  addAdvisor: (advisorData) => {
+    const advisor: Advisor = { ...advisorData, id: crypto.randomUUID() }
+    set((s) => ({ advisors: [...s.advisors, advisor] }))
+    return advisor
+  },
+
+  updateAdvisor: (id, updates) => {
+    set((s) => ({ advisors: s.advisors.map((a) => (a.id === id ? { ...a, ...updates } : a)) }))
+  },
+
+  removeAdvisor: (id) => {
+    set((s) => ({ advisors: s.advisors.filter((a) => a.id !== id) }))
+  },
+
+  toggleAdvisor: (id) => {
+    set((s) => ({
+      advisors: s.advisors.map((a) => (a.id === id ? { ...a, isActive: !a.isActive } : a)),
+    }))
+  },
+
+  evaluateOutline: async (outlineResponseId) => {
+    const state = get()
+    const exchange = state.exchanges.find((e) => e.outlineResponse.id === outlineResponseId)
+    if (!exchange) return
+
+    const activeAdvisors = state.advisors.filter((a) => a.isActive)
+    if (activeAdvisors.length === 0) return
+
+    set({ advisorEvaluating: true })
+
+    // Build plain-text outline for evaluation
+    const outlineText = exchange.outlineResponse.nodes
+      .map((n) => `## ${n.title}\n${n.fullText}`)
+      .join('\n\n')
+
+    // Remove old alerts for this outline
+    set((s) => ({
+      advisorAlerts: s.advisorAlerts.filter((a) => a.outlineResponseId !== outlineResponseId),
+    }))
+
+    try {
+      const results = await Promise.all(
+        activeAdvisors.map(async (advisor) => {
+          const res = await fetch('/api/advise', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              model: advisor.model,
+              advisorSystemPrompt: advisor.systemPrompt,
+              constraints: advisor.constraints,
+              outlineText,
+            }),
+          })
+          if (!res.ok) return []
+          const data = (await res.json()) as { alerts: { severity: string; message: string }[] }
+          return data.alerts.map((alert) => ({
+            outlineResponseId,
+            severity: alert.severity as 'info' | 'warning' | 'critical',
+            message: alert.message,
+            advisorId: advisor.id,
+            advisorName: advisor.name,
+          }))
+        }),
+      )
+
+      const newAlerts = results.flat()
+      set((s) => ({
+        advisorAlerts: [...s.advisorAlerts.filter((a) => a.outlineResponseId !== outlineResponseId), ...newAlerts],
+        advisorEvaluating: false,
+      }))
+    } catch {
+      set({ advisorEvaluating: false })
+    }
+  },
+
+  dismissAdvisorAlerts: (outlineResponseId) => {
+    set((s) => ({
+      advisorAlerts: s.advisorAlerts.filter((a) => a.outlineResponseId !== outlineResponseId),
+    }))
+  },
     }),
     {
       name: 'socratic-loom-store',
@@ -686,6 +909,7 @@ export const useAppStore = create<AppState>()(
         activeCompositeId: state.activeCompositeId,
         masterContext: state.masterContext,
         throttleEnabled: state.throttleEnabled,
+        advisors: state.advisors,
       }),
     },
   ),

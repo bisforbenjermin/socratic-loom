@@ -173,6 +173,84 @@ app.post('/api/expand', async (c) => {
   return c.json({ fullText: result.text, tokenUsage })
 })
 
+// Node-anchored sidebar query — isolated context, no session history
+app.post('/api/query', async (c) => {
+  let body: { model?: string; nodeTitle?: string; nodeFullText?: string; query?: string }
+  try {
+    body = await c.req.json()
+  } catch {
+    return c.json({ error: 'Invalid JSON body' }, 400)
+  }
+
+  const { model: modelId, nodeTitle = '', nodeFullText = '', query } = body
+  if (!modelId || !query) return c.json({ error: 'Missing model or query' }, 400)
+
+  const adapter = ModelRegistry.get(modelId)
+  if (!adapter) return c.json({ error: `Unknown model: ${modelId}` }, 400)
+
+  const systemPrompt = `You are answering a specific question about a section of an AI response. The section is provided below. Answer only what is asked — be direct and concise. Do not re-summarise the section unless asked.
+
+Section title: ${nodeTitle}
+Section content:
+${nodeFullText}`
+
+  let result
+  try {
+    result = await adapter.sendPrompt({ systemPrompt, userPrompt: query, stream: false })
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Provider error'
+    return c.json({ error: message }, 502)
+  }
+
+  return c.json({ responseText: result.text })
+})
+
+// Advisor evaluation — runs constraints against an outline
+app.post('/api/advise', async (c) => {
+  let body: { model?: string; advisorSystemPrompt?: string; constraints?: string[]; outlineText?: string }
+  try {
+    body = await c.req.json()
+  } catch {
+    return c.json({ error: 'Invalid JSON body' }, 400)
+  }
+
+  const { model: modelId, advisorSystemPrompt = '', constraints = [], outlineText } = body
+  if (!modelId || !outlineText) return c.json({ error: 'Missing model or outlineText' }, 400)
+
+  const adapter = ModelRegistry.get(modelId)
+  if (!adapter) return c.json({ error: `Unknown model: ${modelId}` }, 400)
+
+  const constraintBlock = constraints.map((c, i) => `${i + 1}. ${c}`).join('\n')
+  const userPrompt = `Evaluate the following AI-generated outline against the constraints listed below. For each concern found, output a JSON object with fields: { "severity": "info"|"warning"|"critical", "message": "concise description of the concern (1-2 sentences)" }. Output ONLY a JSON array of concern objects. If no concerns, output [].
+
+Constraints to check:
+${constraintBlock}
+
+Outline to evaluate:
+---
+${outlineText}
+---`
+
+  let result
+  try {
+    result = await adapter.sendPrompt({ systemPrompt: advisorSystemPrompt, userPrompt, stream: false })
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Provider error'
+    return c.json({ error: message }, 502)
+  }
+
+  // Parse the JSON array from the response
+  let alerts: { severity: string; message: string }[] = []
+  try {
+    const match = result.text.match(/\[[\s\S]*\]/)
+    if (match) alerts = JSON.parse(match[0])
+  } catch {
+    // Return empty alerts on parse failure
+  }
+
+  return c.json({ alerts })
+})
+
 // ── Start ─────────────────────────────────────────────────
 
 const port = Number(process.env.PORT) || 3001

@@ -7,6 +7,8 @@ import { CompositeBuilder } from './components/CompositeBuilder'
 import { MasterContext } from './components/MasterContext'
 import { SessionTimeline } from './components/SessionTimeline'
 import { StreamingCard } from './components/StreamingCard'
+import { SidebarQuery } from './components/SidebarQuery'
+import { AdvisorPanel } from './components/AdvisorPanel'
 
 // ── App shell ──────────────────────────────────────────────
 
@@ -98,13 +100,12 @@ function RightPanel({
   onClose,
   onOpenContext,
 }: {
-  tab: 'composite' | 'context'
+  tab: 'composite' | 'context' | 'query' | 'advisors'
   onClose: () => void
   onOpenContext: () => void
 }) {
-  const setTab = useAppStore((s) => s.openContextPanel)
-  const createComposite = useAppStore((s) => s.createComposite)
   const activeCompositeId = useAppStore((s) => s.activeCompositeId)
+  const advisorEvaluating = useAppStore((s) => s.advisorEvaluating)
 
   return (
     <div style={rightPanelWrapStyle}>
@@ -112,10 +113,7 @@ function RightPanel({
       <div style={tabBarStyle}>
         <button
           style={tabStyle(tab === 'composite')}
-          onClick={() => {
-            // Switch to composite tab — reuse openContextPanel pattern via store
-            useAppStore.setState({ rightPanelTab: 'composite' })
-          }}
+          onClick={() => useAppStore.setState({ rightPanelTab: 'composite' })}
           disabled={!activeCompositeId}
         >
           Composite
@@ -126,16 +124,27 @@ function RightPanel({
         >
           Context
         </button>
+        <button
+          style={tabStyle(tab === 'query')}
+          onClick={() => useAppStore.setState({ rightPanelTab: 'query' })}
+        >
+          Query
+        </button>
+        <button
+          style={tabStyle(tab === 'advisors')}
+          onClick={() => useAppStore.setState({ rightPanelTab: 'advisors' })}
+        >
+          {advisorEvaluating ? '⟳ Advisors' : 'Advisors'}
+        </button>
         <div style={{ flex: 1 }} />
         <button style={tabCloseStyle} onClick={onClose}>✕</button>
       </div>
 
       {/* Panel content */}
-      {tab === 'composite' ? (
-        <CompositeBuilder hideHeader />
-      ) : (
-        <MasterContext />
-      )}
+      {tab === 'composite' && <CompositeBuilder hideHeader />}
+      {tab === 'context' && <MasterContext />}
+      {tab === 'query' && <SidebarQuery />}
+      {tab === 'advisors' && <AdvisorPanel />}
     </div>
   )
 }

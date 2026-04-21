@@ -82,6 +82,13 @@ export function ExchangeCard({
   const nodeExpanding = useAppStore((s) => s.nodeExpanding)
   const nodeExpansions = useAppStore((s) => s.nodeExpansions)
   const throttleEnabled = useAppStore((s) => s.throttleEnabled)
+  const evaluateOutline = useAppStore((s) => s.evaluateOutline)
+  const advisorEvaluating = useAppStore((s) => s.advisorEvaluating)
+  const alerts = useAppStore((s) =>
+    s.advisorAlerts.filter((a) => a.outlineResponseId === exchange.outlineResponse.id),
+  )
+  const dismissAdvisorAlerts = useAppStore((s) => s.dismissAdvisorAlerts)
+  const activeAdvisors = useAppStore((s) => s.advisors.filter((a) => a.isActive))
 
   const isAnyExpanding = nodes.some((n) => nodeExpanding[n.id])
   const expandedCount = nodes.filter((n) => nodeExpansions[n.id]).length
@@ -145,6 +152,18 @@ export function ExchangeCard({
         </button>
         <span style={cardTimeStyle}>{time}</span>
 
+        {/* Evaluate button */}
+        {activeAdvisors.length > 0 && (hovered || confirming) && !confirming && (
+          <button
+            style={evaluateBtnStyle(advisorEvaluating)}
+            onClick={() => evaluateOutline(exchange.outlineResponse.id)}
+            disabled={advisorEvaluating}
+            title="Run advisors on this outline"
+          >
+            {advisorEvaluating ? '⟳' : '⚑ Advise'}
+          </button>
+        )}
+
         {/* Rewind button — visible on hover when there are later exchanges */}
         {exchangesAfter > 0 && (hovered || confirming) && !confirming && (
           <button style={rewindButtonStyle} onClick={handleRewindClick} title="Rewind to here">
@@ -161,6 +180,28 @@ export function ExchangeCard({
           </span>
           <button style={confirmYesStyle} onClick={handleConfirm}>Remove</button>
           <button style={confirmNoStyle} onClick={() => setConfirming(false)}>Cancel</button>
+        </div>
+      )}
+
+      {/* Advisor alerts */}
+      {alerts.length > 0 && (
+        <div style={alertsBannerStyle}>
+          <div style={alertsHeaderStyle}>
+            <span style={alertsLabelStyle}>
+              {alerts.length} advisor alert{alerts.length !== 1 ? 's' : ''}
+            </span>
+            <button style={dismissAlertsStyle} onClick={() => dismissAdvisorAlerts(exchange.outlineResponse.id)}>
+              Dismiss all
+            </button>
+          </div>
+          {alerts.map((alert, i) => (
+            <div key={i} style={alertRowStyle(alert.severity)}>
+              <span style={alertDotStyle(alert.severity)}>●</span>
+              <span style={alertTextStyle}>
+                <strong style={{ color: '#c0c0e0' }}>{alert.advisorName}:</strong> {alert.message}
+              </span>
+            </div>
+          ))}
         </div>
       )}
 
@@ -231,6 +272,10 @@ const NodeRow = memo(function NodeRow({
   const expandNode = useAppStore((s) => s.expandNode)
   const expandedText = useAppStore((s) => s.nodeExpansions[node.id])
   const isExpanding = useAppStore((s) => !!s.nodeExpanding[node.id])
+  const openSidebarQuery = useAppStore((s) => s.openSidebarQuery)
+  const advisorAlerts = useAppStore((s) =>
+    s.advisorAlerts.filter((a) => a.outlineResponseId === outlineResponseId),
+  )
 
   const children = allNodes
     .filter((n) => n.parentId === node.id)
@@ -253,6 +298,11 @@ const NodeRow = memo(function NodeRow({
   function handleExpand(e: React.MouseEvent) {
     e.stopPropagation()
     expandNode(node.id, node.title, node.fullText, originalPrompt ?? '', node.sourceModel)
+  }
+
+  function handleQuery(e: React.MouseEvent) {
+    e.stopPropagation()
+    openSidebarQuery(node.id, node.title, displayText || node.fullText, outlineResponseId)
   }
 
   return (
@@ -302,6 +352,17 @@ const NodeRow = memo(function NodeRow({
             title="Expand this section"
           >
             {isExpanding ? '…' : '+ Expand'}
+          </button>
+        )}
+
+        {/* Query button */}
+        {hovered && (
+          <button
+            style={queryNodeBtnStyle}
+            onClick={handleQuery}
+            title="Query this section"
+          >
+            ?
           </button>
         )}
 
@@ -681,3 +742,80 @@ const expandAllBtnStyle = (loading: boolean): React.CSSProperties => ({
   flexShrink: 0,
   letterSpacing: '0.2px',
 })
+
+const queryNodeBtnStyle: React.CSSProperties = {
+  background: 'rgba(99,102,241,0.08)',
+  border: '1px solid rgba(99,102,241,0.2)',
+  borderRadius: 4,
+  color: '#7070c0',
+  fontSize: 10,
+  fontWeight: 700,
+  width: 18,
+  height: 18,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  cursor: 'pointer',
+  flexShrink: 0,
+  padding: 0,
+}
+
+const evaluateBtnStyle = (loading: boolean): React.CSSProperties => ({
+  background: 'transparent',
+  border: '1px solid #2a2a4a',
+  borderRadius: 5,
+  color: loading ? '#4a4a6a' : '#7070a0',
+  fontSize: 10,
+  fontWeight: 600,
+  padding: '2px 7px',
+  cursor: loading ? 'default' : 'pointer',
+  flexShrink: 0,
+})
+
+const alertsBannerStyle: React.CSSProperties = {
+  padding: '8px 16px',
+  background: 'rgba(251,191,36,0.04)',
+  borderBottom: '1px solid rgba(251,191,36,0.12)',
+}
+
+const alertsHeaderStyle: React.CSSProperties = {
+  display: 'flex',
+  justifyContent: 'space-between',
+  alignItems: 'center',
+  marginBottom: 6,
+}
+
+const alertsLabelStyle: React.CSSProperties = {
+  fontSize: 11,
+  fontWeight: 600,
+  color: '#7a6a30',
+}
+
+const dismissAlertsStyle: React.CSSProperties = {
+  background: 'transparent',
+  border: 'none',
+  color: '#5a4a20',
+  fontSize: 10,
+  cursor: 'pointer',
+  padding: 0,
+}
+
+const alertRowStyle = (severity: 'info' | 'warning' | 'critical'): React.CSSProperties => ({
+  display: 'flex',
+  gap: 6,
+  alignItems: 'flex-start',
+  marginBottom: 4,
+})
+
+const alertDotStyle = (severity: 'info' | 'warning' | 'critical'): React.CSSProperties => ({
+  fontSize: 8,
+  flexShrink: 0,
+  marginTop: 3,
+  color: severity === 'critical' ? '#e05050' : severity === 'warning' ? '#d4a017' : '#5080c0',
+})
+
+const alertTextStyle: React.CSSProperties = {
+  fontSize: 11,
+  color: '#8080a0',
+  lineHeight: 1.4,
+}
