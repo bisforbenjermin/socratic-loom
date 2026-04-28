@@ -126,3 +126,25 @@ Record every non-obvious technical or design choice here. Future-you and future-
 **Reasoning:** The ModelAdapter interface wraps generateText — wiring JSON mode would require a schema-aware adapter method that doesn't exist yet. Regex extraction is the same pattern used in Phase 2 outline extraction and has proven reliable. Graceful degradation (empty alerts) is acceptable — a missed alert is better than a crash.
 **Alternatives considered:** Add jsonMode to ModelAdapter (cleanest, but scope creep on Day 6), crash on parse failure (unacceptable UX).
 **Consequences:** Occasional missed alerts if the model wraps JSON in unexpected formatting. Acceptable at prototype stage.
+
+### DECISION-014: Reframe positioning from prosumer LLM interface to verification substrate
+**Day:** Post-sprint (260428)
+**Context:** Pre-sprint and sprint planning framed the Socratic Loom as a hierarchical-depth UX for cross-model AI interaction, with vague verticals (legal, finance, consulting) inherited from earlier ideation. Strategic analysis revealed that (a) UX-led positioning is copyable by foundation labs in a quarter, (b) the architectural assets actually built (stream interception, `.logic` constraint format, SLM Judge consensus, multi-model fan-out) constitute an enterprise-grade verification substrate, not a consumer reading interface, and (c) the agentic enterprise market is experiencing acute pain (86–89% of pilots fail to reach production) that our architecture maps onto directly.
+**Decision:** Reframe the entire product narrative around **auditable, multi-model inquiry** as a verification substrate for agentic workflows. Sell into mid-market regulated industries through FASO retainers (primary near-term revenue) and to engineering teams through a Verification-as-a-Service API (secondary near-term revenue). Treat publication of the `.logic` spec as a 24-month protocol thesis funded by the front-of-business motions.
+**Reasoning:**
+- The architecture we have is closer to enterprise infrastructure than to consumer product. We were accidentally building infrastructure while telling ourselves we were building a product.
+- "Verification" is a category buyers can articulate and pay for. "Better LLM reading" is a feature category that has no defined buyer.
+- Foundation labs are revenue-incentivized away from shipping consensus + constraint inheritance + depth, because the architecture cannibalizes their per-token model. They can clone the UX but not the substrate.
+- FASO and VaaS together provide near-term revenue (90–180 day horizon) without forcing us into enterprise sales cycles we are not yet equipped to run.
+- Protocol publication is the long-term defensibility play. It compounds in a way UX never does. The Stripe pattern: ship the open format, build the best implementation, monetize the implementation.
+**Alternatives considered:**
+- **(a) Build a vertical legal-tech SaaS:** Faster path to a productized offering, but commoditizes within 18 months as larger players ship vertical features. Deferred to month 12+ as optionality.
+- **(b) Pure protocol play (publish spec, no front-of-business):** Highest-payoff path if it works, but generates no near-term revenue and requires evangelism bandwidth a solo founder cannot sustain.
+- **(c) Stay with the original prosumer/consumer framing:** Maintains personal vision but contradicts the actual shape of what was built and ignores the larger, more profitable enterprise opportunity.
+**Consequences:**
+- The depth-and-consensus UX is demoted from headline pitch to a feature within the verification narrative. Still core to the product; no longer the lead.
+- ICP narrows materially: mid-market legal, compliance, and finance for FASO; agent-deploying engineering teams for VaaS. We stop trying to serve "knowledge professionals" generically.
+- A new public artifact (`.logic` draft spec) becomes a deliverable.
+- Documentation discipline increases: every FASO engagement must produce a sanitized case-study artifact.
+- The consumer/prosumer LLM interface play is paused, with explicit re-entry conditions (revenue stable, team in place, infrastructure motion mature).
+- The Sprint Bible's technical roadmap remains valid; the strategic framing layer above it is replaced by STRATEGY.md.

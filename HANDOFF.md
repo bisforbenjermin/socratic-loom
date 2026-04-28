@@ -5,6 +5,46 @@
 
 ---
 
+## Strategic reframe (260428)
+
+The product positioning has shifted. Previous framing in the Sprint Bible described the Loom as a hierarchical-depth UX for cross-model AI interaction. Strategic analysis confirmed that what's actually being built is closer to an enterprise verification substrate. The new framing:
+
+**Product:** Auditable multi-model inquiry substrate. The Loom is the reference implementation of a `.logic` protocol for verifiable AI-assisted reasoning.
+
+**Revenue motions, in priority order:**
+1. FASO — fractional AI strategy retainers to mid-market legal/compliance/finance
+2. VaaS — verification-as-a-service API for teams running agents on existing frameworks
+3. Protocol — publish `.logic` spec, build the canonical reference implementation, monetize the implementation
+
+**Sellable one-liner:** "Reading multiple models is too much work, but querying just one means you miss what the others would have caught. We do the comparison automatically, surface the disagreements, and let you keep authorial credit. We leave behind an audit trail of how the answer was assembled."
+
+**Technical sprint impact:** Minimal. The architectural decisions in the Sprint Bible (stream interception, `.logic` constraints, SLM Judge, multi-model fan-out) are correct as-is. The framing layer above them is what changed. Continue building per the Sprint Bible roadmap.
+
+**New documents:**
+- `STRATEGY.md` — full strategic positioning (read this for context on framing decisions)
+- `protocol/LOGIC-SPEC-DRAFT.md` — first draft of the `.logic` protocol spec
+- `DECISIONS.md` — DECISION-014 logs the strategic shift
+
+**Updated documents:**
+- `CLAUDE.md` — opening paragraph + new "Strategic framing rules" + "Strategic context" sections
+
+**Code-level rules added:**
+- Position consensus metadata as first-class output, not debug
+- Every node must carry full provenance (contributing models, consensus score, dissent, constraint hash, parent lineage)
+- Steering operations are spec'd in `protocol/LOGIC-SPEC-DRAFT.md` and should be implemented to match
+- The `.logic` file format must remain human-readable; avoid coupling spec semantics to implementation details
+
+## Next build session priorities
+
+Original sprint priorities still apply with these additions:
+
+1. When implementing OutlineNode response shape, align it with the LogicNode schema in `protocol/LOGIC-SPEC-DRAFT.md` so we don't have to refactor when the protocol stabilizes
+2. When implementing consensus, ensure dissent is captured and exposed, not collapsed into a single output
+3. The steering operations defined in the protocol draft (expand, narrow, challenge, alternative, source-check) become the action vocabulary for the UI's right-click / button affordances on each node — this is a meaningful UX refinement worth pulling forward in implementation priority
+4. Begin a `protocol/EXAMPLES/` directory with sample `.logic` files for the verticals we're targeting (one for legal motion analysis, one for compliance audit, one for financial due diligence)
+
+---
+
 ## What is this project?
 
 The Socratic Loom is a cross-model AI working session manager. Core workflow: user sends a prompt to an LLM via our proxy → response returns as a structured outline → user clips outline nodes → combines nodes from multiple models → routes the composite to another model for final execution.

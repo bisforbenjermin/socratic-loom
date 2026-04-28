@@ -1,6 +1,6 @@
 # The Socratic Loom
 
-Cross-model AI working session manager. Users prompt LLMs via a backend proxy, get structured outlines (not prose), clip and combine nodes across models, route composites for synthesis.
+Auditable multi-model inquiry substrate. Users define constraints in `.logic` files; the system fans out to multiple LLMs, reconciles their outputs through a consensus layer, and presents results as a navigable depth-tiered artifact. Users select, annotate, and assemble nodes into composites with full provenance. Reference implementation of an emerging protocol for verifiable AI-assisted reasoning.
 
 ## Stack
 
@@ -23,6 +23,22 @@ Cross-model AI working session manager. Users prompt LLMs via a backend proxy, g
 - `server/src/` — Hono routes, model adapters, outline extraction, storage, event logger
 - `client/src/` — React app, Zustand store, components
 - Vite proxies `/api/*` to localhost:3001 — no CORS config needed
+
+## Strategic framing rules
+
+- Position as a verification substrate, not a reading interface. The depth UX is a feature within verification, not the headline.
+- Augmentation, not replacement: the user retains authorial credit for outputs. The system performs comparison labor; the human performs inquiry and curation.
+- `.logic` is a protocol artifact, not just an internal config format. Design with future external implementers in mind. Avoid coupling spec semantics to implementation details.
+- Consensus metadata is first-class output, not a debug feature. Disagreements between models are surfaced to the user, never hidden behind majority vote.
+- Every node carries provenance: which model, which prompt, which constraints, which ancestors, what consensus.
+
+## Strategic context
+
+- Front-of-business revenue motion: FASO (fractional AI strategy retainers, $5K–$25K/mo, mid-market legal/compliance/finance).
+- Secondary motion: VaaS (verification-as-a-service API for teams already running agents on LangChain/CrewAI/AutoGen).
+- Long-term thesis: publish `.logic` as an open protocol; the Loom is the canonical reference implementation.
+- Not building right now: consumer/prosumer chat, vertical legal SaaS, agent framework, model lab.
+- See STRATEGY.md for full positioning.
 
 ## Rules
 
@@ -47,3 +63,5 @@ Cross-model AI working session manager. Users prompt LLMs via a backend proxy, g
 - @SOCRATIC-LOOM-SPRINT-BIBLE.md — full architectural spec and type definitions
 - @DECISIONS.md — architectural decision log
 - @CHANGELOG.md — daily progress tracking
+- @STRATEGY.md — strategic positioning, ICP, revenue motions, protocol thesis
+- @protocol/LOGIC-SPEC-DRAFT.md — current draft of the .logic protocol spec
