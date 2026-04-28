@@ -281,7 +281,24 @@ export const useAppStore = create<AppState>()(
 
   sendPrompt: async (promptText) => {
     if (!get().activeSessionId) {
-      get().createProject('Untitled Project', '')
+      // Auto-create a project without wiping existing exchanges
+      const now = new Date().toISOString()
+      const projectId = crypto.randomUUID()
+      const sessionId = crypto.randomUUID()
+      set((state) => ({
+        projects: [...state.projects, {
+          id: projectId,
+          name: 'Untitled Project',
+          description: '',
+          masterContextHash: null,
+          sessionIds: [sessionId],
+          createdAt: now,
+          updatedAt: now,
+          schemaVersion: SCHEMA_VERSION,
+        }],
+        activeProjectId: projectId,
+        activeSessionId: sessionId,
+      }))
     }
 
     const { selectedModel, activeSessionId, masterContext } = get()
@@ -599,7 +616,18 @@ export const useAppStore = create<AppState>()(
     if (!composite || composite.nodes.length === 0) return
 
     if (!state.activeSessionId) {
-      get().createProject('Untitled Project', '')
+      const now = new Date().toISOString()
+      const projectId = crypto.randomUUID()
+      const sessionId = crypto.randomUUID()
+      set((s) => ({
+        projects: [...s.projects, {
+          id: projectId, name: 'Untitled Project', description: '',
+          masterContextHash: null, sessionIds: [sessionId],
+          createdAt: now, updatedAt: now, schemaVersion: SCHEMA_VERSION,
+        }],
+        activeProjectId: projectId,
+        activeSessionId: sessionId,
+      }))
     }
     const sessionId = get().activeSessionId!
     const traceId = crypto.randomUUID()
@@ -897,7 +925,8 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: 'socratic-loom-store',
-      version: 2,
+      version: 3,
+      migrate: () => ({}), // wipe stored state on version bump — avoids hydration crashes
       partialize: (state) => ({
         projects: state.projects,
         activeProjectId: state.activeProjectId,
