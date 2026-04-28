@@ -1,9 +1,11 @@
 # THE SOCRATIC LOOM — Complete Sprint Context Document
-**Version:** 1.0
+**Version:** 1.1
 **Sprint:** March 24–30, 2026
 **Builder:** Benjermin (solo founder, semi-technical)
 
 Paste this document at the start of any Claude session to get full project context. This is the single source of truth for the 7-day prototype sprint.
+
+> **Strategic addendum (260428):** The product positioning has shifted since this document was written. The technical architecture and sprint roadmap below remain valid and unchanged. However, the strategic framing — what we are, who we sell to, and why — has been updated. **STRATEGY.md supersedes Section 1 (What Is The Socratic Loom) for all positioning decisions.** The Loom is now framed as an auditable multi-model inquiry substrate and verification infrastructure, not a prosumer reading interface. See STRATEGY.md for full context and DECISIONS.md (DECISION-014) for the reasoning.
 
 ---
 
