@@ -65,3 +65,16 @@ Auditable multi-model inquiry substrate. Users define constraints in `.logic` fi
 - @CHANGELOG.md — daily progress tracking
 - @STRATEGY.md — strategic positioning, ICP, revenue motions, protocol thesis
 - @protocol/LOGIC-SPEC-DRAFT.md — current draft of the .logic protocol spec
+
+## LLM credit (Benjermin's rule, 2026-12-24)
+
+Every commit with LLM input names each LLM, even when a person refined, edited or committed the result. Add one line per LLM at the end of the commit message, next to any `Co-Authored-By` line the tool adds:
+
+```
+LLM-Input: <exact model and version> via <app or tool>; <wrote | refined | reviewed>
+```
+
+- Several LLMs means several lines. If the version isn't known, write `version unknown`. Never guess.
+- If a `Co-Authored-By` line already gives the exact model, the short name is enough in `LLM-Input`.
+- Pull requests carry the same lines. Commits from before 2026-12-24 stay as they are.
+- To search: `git log --grep='^LLM-Input:'`

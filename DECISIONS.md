@@ -148,3 +148,11 @@ Record every non-obvious technical or design choice here. Future-you and future-
 - Documentation discipline increases: every FASO engagement must produce a sanitized case-study artifact.
 - The consumer/prosumer LLM interface play is paused, with explicit re-entry conditions (revenue stable, team in place, infrastructure motion mature).
 - The Sprint Bible's technical roadmap remains valid; the strategic framing layer above it is replaced by STRATEGY.md.
+
+### DECISION-017: Every commit names the LLMs behind it
+**Day:** Post-sprint (261224). Same number as in LogosEngine, which already uses 015 and 016.
+**Context:** Benjermin's rule for all of his repos: any LLM input is stated in what gets pushed, even when he refines the result himself.
+**Decision:** Every commit with LLM input carries one `LLM-Input:` line per LLM, even when a person refined or committed the result. The format is in CLAUDE.md, under "LLM credit".
+**Reasoning:** The rule is his. `LLM-Input:` is a git trailer, so git can search it.
+**Alternatives considered:** `Co-Authored-By` alone (doesn't say what the LLM did, and not every tool adds it).
+**Consequences:** Whoever commits has to know which LLMs were used. Older commits stay as they are.
